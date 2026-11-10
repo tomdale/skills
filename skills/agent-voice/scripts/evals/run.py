@@ -12,16 +12,27 @@ once into ~/.cache/voicecheck/corpus-sources and sends the model the sentences
 and context voicecheck itself would build from it. Rows without a loadable
 source use the context stored in the row.
 
-    ./run.py                   # sweep thresholds, report the best
-    ./run.py --threshold 0.5
+Rows are split by source file into train and test (split.json, fixed seed), so
+no document contributes to both halves. Four methods are scored on each half:
+the phrase pass alone, a pattern-precision rule, the model pass at the shipped
+threshold, and the model score blended with train pattern precision. Everything
+fitted (pattern precision, blend weight, blend threshold) uses train rows only.
+
+    ./run.py                   # by-file tables, pattern table, bootstrap lift
+    ./run.py --sweep           # also sweep the model threshold on all rows
+    ./run.py --threshold 0.5   # sweep a single threshold (implies --sweep)
     ./run.py --json
     ./run.py --stored-context  # use each row's stored context instead
+    ./run.py --save-scores F   # write per-row model scores to F
+    ./run.py --scores F        # reuse saved scores; no network or model call
+    ./run.py --resplit         # rewrite split.json from the corpus
 """
 
 from __future__ import annotations
 
 import json
 import os
+import random
 import re
 import urllib.error
 import urllib.parse
@@ -36,6 +47,13 @@ vc = SourceFileLoader("voicecheck_tool", TOOL).load_module()
 
 SWEEP = (0.2, 0.3, 0.4, 0.5, 0.6, 0.7)
 CHUNK = 20
+SPLIT_SEED = 20240611
+SPLIT_PATH = os.path.join(HERE, "split.json")
+PRECISION_RULE = 0.5
+BOOTSTRAP_SEED = 7
+BOOTSTRAP_ROUNDS = 2000
+BLEND_WEIGHTS = tuple(w / 10 for w in range(0, 11))
+BLEND_THRESHOLDS = tuple(t / 100 for t in range(5, 100, 5))
 
 
 RAW = re.compile(r"https://github\.com/([^/]+)/([^/]+)/blob/([0-9a-f]{7,40})/([^#]+)")
@@ -146,6 +164,199 @@ def score_corpus(rows, key, stored_context=False):
     return scored
 
 
+# --- Pure functions: split, metrics, pattern precision, blending, bootstrap. ---
+
+
+def source_file(row) -> str:
+    """The document a row came from; rows from one file share a split."""
+    return (row.get("source") or "").split("#")[0]
+
+
+def make_split(rows, seed=SPLIT_SEED):
+    """Assign each source file to "train" or "test", stratified by kind.
+
+    Files are placed whole. Within each kind, the largest files go first, each
+    to the half furthest below its target of half the kind's rows, so the halves
+    stay close in size even though files are lumpy. Ties break by seeded shuffle.
+    A file with several kinds is stratified by its majority kind.
+    """
+    rng = random.Random(seed)
+    files = {}
+    for row in rows:
+        files.setdefault(source_file(row), []).append(row)
+    by_kind = {}
+    for name, group in files.items():
+        kinds = [r.get("kind", "all") for r in group]
+        by_kind.setdefault(max(sorted(set(kinds)), key=kinds.count), []).append(name)
+    assignment = {}
+    for kind in sorted(by_kind):
+        names = sorted(by_kind[kind])
+        rng.shuffle(names)
+        names.sort(key=lambda n: -len(files[n]))
+        total = sum(len(files[n]) for n in names)
+        filled = {"train": 0, "test": 0}
+        for name in names:
+            deficit = {half: total / 2 - filled[half] for half in filled}
+            half = max(("train", "test"), key=lambda h: deficit[h]) if deficit["train"] != deficit["test"] else rng.choice(("train", "test"))
+            assignment[name] = half
+            filled[half] += len(files[name])
+    return {"seed": seed, "files": dict(sorted(assignment.items()))}
+
+
+def load_split(rows, path=SPLIT_PATH, resplit=False):
+    """The stored split, written first if absent. Every run reuses the stored file."""
+    if resplit or not os.path.exists(path):
+        split = make_split(rows)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(split, f, indent=1)
+            f.write("\n")
+        return split
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def apply_split(rows, split):
+    """(train, test) row lists. A source file missing from the split is an error."""
+    files = split["files"]
+    missing = sorted({source_file(r) for r in rows} - set(files))
+    if missing:
+        raise ValueError(f"split.json has no entry for {len(missing)} source file(s); rerun with --resplit")
+    return ([r for r in rows if files[source_file(r)] == "train"],
+            [r for r in rows if files[source_file(r)] == "test"])
+
+
+def prf(predicted, actual):
+    """Precision, recall and F1 of parallel boolean sequences, plus tp/fp/fn."""
+    tp = sum(1 for p, a in zip(predicted, actual) if p and a)
+    fp = sum(1 for p, a in zip(predicted, actual) if p and not a)
+    fn = sum(1 for p, a in zip(predicted, actual) if a and not p)
+    precision = tp / (tp + fp) if tp + fp else 0.0
+    recall = tp / (tp + fn) if tp + fn else 0.0
+    f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+    return {"precision": precision, "recall": recall, "f1": f1, "tp": tp, "fp": fp, "fn": fn}
+
+
+def pattern_precision(train):
+    """Per pattern: (hits, violations) over train rows the phrase pass selected."""
+    stats = {}
+    for row in train:
+        if not row["candidate"]:
+            continue
+        for name in row["matched"]:
+            hits, violations = stats.get(name, (0, 0))
+            stats[name] = (hits + 1, violations + (1 if row["label"] else 0))
+    return {name: v / h for name, (h, v) in stats.items()}
+
+
+def candidate_base_rate(train):
+    candidates = [r for r in train if r["candidate"]]
+    return sum(1 for r in candidates if r["label"]) / len(candidates) if candidates else 0.0
+
+
+def predict_phrase(rows):
+    return [bool(r["candidate"]) for r in rows]
+
+
+def predict_pattern_rule(rows, precision, cutoff=PRECISION_RULE):
+    """Flag when any matched pattern had train precision at or above the cutoff."""
+    return [bool(r["candidate"]) and any(precision.get(m, 0.0) >= cutoff for m in r["matched"]) for r in rows]
+
+
+def predict_model(rows, threshold=None):
+    threshold = vc.DEFAULT_THRESHOLD if threshold is None else threshold
+    return [bool(r["candidate"]) and r["score"] >= threshold for r in rows]
+
+
+def blend_score(row, precision, fallback, weight):
+    """weight * model score + (1 - weight) * best train precision among matched patterns.
+
+    A pattern with no train hits counts as the train candidate base rate.
+    """
+    prior = max((precision.get(m, fallback) for m in row["matched"]), default=fallback)
+    return weight * row["score"] + (1 - weight) * prior
+
+
+def predict_blend(rows, precision, fallback, weight, threshold):
+    return [bool(r["candidate"]) and blend_score(r, precision, fallback, weight) >= threshold for r in rows]
+
+
+def fit_blend(train, precision, fallback):
+    """The (weight, threshold) maximizing train F1; ties prefer fewer flags, then lower weight.
+
+    Pattern precision here was computed on the same train rows, so the fit is
+    optimistic on train; the test half is the honest number.
+    """
+    actual = [bool(r["label"]) for r in train]
+    best = None
+    for weight in BLEND_WEIGHTS:
+        for threshold in BLEND_THRESHOLDS:
+            predicted = predict_blend(train, precision, fallback, weight, threshold)
+            key = (prf(predicted, actual)["f1"], -sum(predicted), -weight)
+            if best is None or key > best[0]:
+                best = (key, weight, threshold)
+    return best[1], best[2]
+
+
+def f1_of(predicted, actual):
+    return prf(predicted, actual)["f1"]
+
+
+def paired_bootstrap(pred_a, pred_b, actual, rounds=BOOTSTRAP_ROUNDS, seed=BOOTSTRAP_SEED):
+    """F1(a) - F1(b) on the rows, with a 95% percentile interval over row resamples.
+
+    Both methods are scored on the same resampled rows each round.
+    """
+    n = len(actual)
+    rng = random.Random(seed)
+    point = f1_of(pred_a, actual) - f1_of(pred_b, actual)
+    diffs = []
+    for _ in range(rounds):
+        idx = [rng.randrange(n) for _ in range(n)]
+        a = [pred_a[i] for i in idx]
+        b = [pred_b[i] for i in idx]
+        y = [actual[i] for i in idx]
+        diffs.append(f1_of(a, y) - f1_of(b, y))
+    diffs.sort()
+    return point, diffs[int(0.025 * rounds)], diffs[min(rounds - 1, int(0.975 * rounds))]
+
+
+def pattern_table(rows, precision, threshold=None):
+    """Per pattern over the given rows: hits, violations, model true and false positives."""
+    threshold = vc.DEFAULT_THRESHOLD if threshold is None else threshold
+    table = {}
+    for row in rows:
+        if not row["candidate"]:
+            continue
+        for name in row["matched"]:
+            entry = table.setdefault(name, {"hits": 0, "violations": 0, "model_tp": 0, "model_fp": 0})
+            entry["hits"] += 1
+            entry["violations"] += 1 if row["label"] else 0
+            if row["score"] >= threshold:
+                entry["model_tp" if row["label"] else "model_fp"] += 1
+    for name, entry in table.items():
+        entry["train_precision"] = precision.get(name)
+    return table
+
+
+def evaluate_methods(train, test):
+    """All four methods on both halves, fit on train only."""
+    precision = pattern_precision(train)
+    fallback = candidate_base_rate(train)
+    weight, blend_threshold = fit_blend(train, precision, fallback)
+    out = {"precision": precision, "blend": {"weight": weight, "threshold": blend_threshold, "fallback": fallback}, "splits": {}, "predictions": {}}
+    for name, rows in (("train", train), ("test", test)):
+        actual = [bool(r["label"]) for r in rows]
+        preds = {
+            "phrase pass alone": predict_phrase(rows),
+            f"pattern precision >= {PRECISION_RULE}": predict_pattern_rule(rows, precision),
+            f"model at {vc.DEFAULT_THRESHOLD}": predict_model(rows),
+            "model + pattern precision": predict_blend(rows, precision, fallback, weight, blend_threshold),
+        }
+        out["splits"][name] = {m: prf(p, actual) for m, p in preds.items()}
+        out["predictions"][name] = (preds, actual)
+    return out
+
+
 def confusion(scored, threshold):
     tp = fp = fn = tn = 0
     wrong = []
@@ -173,11 +384,57 @@ def confusion(scored, threshold):
     }, wrong
 
 
+def print_tables(train, test, ev, scored):
+    for name, rows in (("train", train), ("test", test)):
+        pos = sum(1 for r in rows if r["label"])
+        files = len({source_file(r) for r in rows})
+        print(f"\n{name}: {len(rows)} rows from {files} files, {pos} violations")
+        print(f"  {'method':32} {'F1':>6} {'prec':>6} {'rec':>6}   tp  fp  fn")
+        for method, m in ev["splits"][name].items():
+            print(f"  {method:32} {m['f1']:6.3f} {m['precision']:6.3f} {m['recall']:6.3f}  {m['tp']:3} {m['fp']:3} {m['fn']:3}")
+    b = ev["blend"]
+    print(f"\nblend: {b['weight']:.1f} x model score + {1 - b['weight']:.1f} x best train pattern precision "
+          f"(unseen pattern = train candidate base rate {b['fallback']:.2f}); flag at >= {b['threshold']:.2f}; "
+          f"weight and threshold fit on train F1")
+
+    table = pattern_table(scored, ev["precision"])
+    print(f"\nper pattern, all rows the phrase pass selected, model at {vc.DEFAULT_THRESHOLD}:")
+    print(f"  {'pattern':28} {'hits':>5} {'viol':>5} {'trainP':>7} {'model tp':>9} {'model fp':>9}")
+    seen = set(table)
+    for name, _, _ in vc.PATTERNS:
+        e = table.get(name, {"hits": 0, "violations": 0, "model_tp": 0, "model_fp": 0, "train_precision": None})
+        tp_ = e.get("train_precision")
+        print(f"  {name:28} {e['hits']:5} {e['violations']:5} {('%.2f' % tp_) if tp_ is not None else '    -':>7} {e['model_tp']:9} {e['model_fp']:9}")
+    for name in sorted(seen - {p[0] for p in vc.PATTERNS}):
+        e = table[name]
+        print(f"  {name:28} {e['hits']:5} {e['violations']:5} {'-':>7} {e['model_tp']:9} {e['model_fp']:9}")
+
+    preds, actual = ev["predictions"]["test"]
+    model_key, rule_key = f"model at {vc.DEFAULT_THRESHOLD}", f"pattern precision >= {PRECISION_RULE}"
+    point, lo, hi = paired_bootstrap(preds[model_key], preds[rule_key], actual)
+    print(f"\nmodel lift over the pattern-precision rule, test F1: {point:+.3f} "
+          f"(95% paired bootstrap interval {lo:+.3f} to {hi:+.3f}; {BOOTSTRAP_ROUNDS} resamples of {len(actual)} test rows, seed {BOOTSTRAP_SEED})")
+
+
+def print_sweep(scored, threshold):
+    results = [confusion(scored, t)[0] for t in ([threshold] if threshold is not None else SWEEP)]
+    best = max(results, key=lambda r: (r["f1"], r["precision"]))["threshold"]
+    print(f"\nmodel threshold sweep, all rows (the shipped threshold is {vc.DEFAULT_THRESHOLD}):")
+    print(f"{'thr':>5} {'prec':>6} {'rec':>6} {'F1':>6} {'acc':>6}   tp fp fn tn")
+    for result in results:
+        mark = " <-" if result["threshold"] == best else ""
+        print(f"{result['threshold']:5.2f} {result['precision']:6.2f} {result['recall']:6.2f} "
+              f"{result['f1']:6.2f} {result['accuracy']:6.2f}  {result['tp']:3} {result['fp']:2} "
+              f"{result['fn']:2} {result['tn']:2}{mark}")
+    return results
+
+
 def main(argv):
     as_json = "--json" in argv
     threshold = None
     if "--threshold" in argv:
         threshold = float(argv[argv.index("--threshold") + 1])
+    sweep = "--sweep" in argv or threshold is not None
     path = os.path.join(HERE, "corpus.jsonl")
     stored_context = "--stored-context" in argv
     if "--corpus" in argv:
@@ -191,34 +448,47 @@ def main(argv):
     if not rows:
         print("run.py: corpus must contain at least one row", file=sys.stderr)
         return 2
-    strata = sorted({r.get("stratum", "all") for r in rows})
-    key = os.environ.get("AI_GATEWAY_API_KEY", "").strip()
-    if not key:
-        print("run.py: needs AI_GATEWAY_API_KEY", file=sys.stderr)
-        return 2
 
     started = time.monotonic()
-    scored = score_corpus(rows, key, stored_context)
+    if "--scores" in argv:
+        with open(argv[argv.index("--scores") + 1], encoding="utf-8") as f:
+            scored = [json.loads(line) for line in f if line.strip()]
+        if [r["sentence"] for r in scored] != [r["sentence"] for r in rows]:
+            print("run.py: saved scores do not match the corpus", file=sys.stderr)
+            return 2
+    else:
+        key = os.environ.get("AI_GATEWAY_API_KEY", "").strip()
+        if not key:
+            print("run.py: needs AI_GATEWAY_API_KEY", file=sys.stderr)
+            return 2
+        scored = score_corpus(rows, key, stored_context)
     elapsed = int((time.monotonic() - started) * 1000)
+    if "--save-scores" in argv:
+        with open(argv[argv.index("--save-scores") + 1], "w", encoding="utf-8") as f:
+            for row in scored:
+                f.write(json.dumps(row) + "\n")
 
-    results = [confusion(scored, t)[0] for t in ([threshold] if threshold is not None else SWEEP)]
-    best = max(results, key=lambda r: (r["f1"], r["precision"]))["threshold"]
+    split = load_split(rows, resplit="--resplit" in argv)
+    try:
+        train, test = apply_split(scored, split)
+    except ValueError as error:
+        print(f"run.py: {error}", file=sys.stderr)
+        return 2
+    ev = evaluate_methods(train, test)
     positives = [r for r in scored if r["label"]]
-    negatives = [r for r in scored if not r["label"]]
     candidate_recall = sum(1 for r in positives if r["candidate"]) / len(positives) if positives else 0
-    mean_pos = sum(r["score"] for r in positives) / len(positives) if positives else 0
-    mean_neg = sum(r["score"] for r in negatives) / len(negatives) if negatives else 0
 
     if as_json:
+        preds, actual = ev["predictions"]["test"]
+        point, lo, hi = paired_bootstrap(preds[f"model at {vc.DEFAULT_THRESHOLD}"], preds[f"pattern precision >= {PRECISION_RULE}"], actual)
         print(json.dumps({
-            "sweep": results,
-            "best": best,
+            "splits": ev["splits"],
+            "blend": ev["blend"],
+            "patternTable": pattern_table(scored, ev["precision"]),
+            "modelLiftOverRuleTestF1": {"point": point, "lo": lo, "hi": hi},
             "sentences": len(scored),
             "positives": len(positives),
-            "negatives": len(negatives),
             "prefilterRecall": round(candidate_recall, 3),
-            "meanScorePositives": round(mean_pos, 3),
-            "meanScoreNegatives": round(mean_neg, 3),
             "elapsedMs": elapsed,
             "model": vc.DEFAULT_MODEL,
             "rowsFromSource": sum(1 for r in scored if r["fromSource"]),
@@ -227,50 +497,12 @@ def main(argv):
 
     rebuilt = sum(1 for r in scored if r["fromSource"])
     print(f"context: {rebuilt} of {len(scored)} rows rebuilt from their pinned source, {len(scored) - rebuilt} use stored context")
-    print(f"{len(scored)} sentences: {len(positives)} violations ({len(positives)/len(scored):.1%}), {len(negatives)} clean")
-    for stratum in strata:
-        group = [r for r in scored if r.get("stratum", "all") == stratum]
-        if not group:
-            continue
-        hits = sum(1 for r in group if r["label"])
-        reached = sum(1 for r in group if r["candidate"])
-        print(f"  {stratum:9} {len(group):3} sentences, {hits:2} violations ({hits/len(group):.1%}), "
-              f"{reached:2} reach the decision call ({reached/len(group):.0%})")
-    print(f"phrase pass reaches {candidate_recall:.0%} of the violations; decision mean score "
-          f"{mean_pos:.2f} on violations and {mean_neg:.2f} on clean ({elapsed} ms)\n")
-    print("A first pass wants recall, so read the curve at a low threshold and")
-    print("check that the shortlist stays trustworthy as you go down it.\n")
-    print(f"{'thr':>5} {'prec':>6} {'rec':>6} {'F1':>6} {'acc':>6}   tp fp fn tn")
-    for result in results:
-        mark = " <-" if result["threshold"] == best else ""
-        print(f"{result['threshold']:5.2f} {result['precision']:6.2f} {result['recall']:6.2f} "
-              f"{result['f1']:6.2f} {result['accuracy']:6.2f}  {result['tp']:3} {result['fp']:2} "
-              f"{result['fn']:2} {result['tn']:2}{mark}")
-
-    print(f"\nat the shipped threshold {vc.DEFAULT_THRESHOLD}, per stratum:")
-    for stratum in strata:
-        group = [r for r in scored if r.get("stratum", "all") == stratum]
-        result, _ = confusion(group, vc.DEFAULT_THRESHOLD)
-        print(f"  {stratum:9} tp {result['tp']:2} fp {result['fp']:2} fn {result['fn']:2} "
-              f"| precision {result['precision']:.2f} recall {result['recall']:.2f}")
-
-    ranked = sorted((r for r in scored if r["candidate"] and r["score"] >= vc.DEFAULT_THRESHOLD), key=lambda r: -(r["score"] * max(
-        (vc.PRIORS.get(name, 0.5) for name in (r.get("matched") or ["none"])), default=0.5)))
-    total_positives = sum(1 for r in scored if r["label"])
-    print(f"\nshortlist at {vc.DEFAULT_THRESHOLD}, ranked by score x phrase reliability:")
-    for k in (5, 8, 12, 16):
-        if k > len(ranked):
-            break
-        top = ranked[:k]
-        hits = sum(1 for r in top if r["label"])
-        print(f"  top {k:2}: {hits:2} of {total_positives} violations, precision {hits / k:.2f}")
-
-    chosen = [r for r in results if r["threshold"] == (threshold if threshold is not None else best)][0]
-    _, wrong = confusion(scored, chosen["threshold"])
-    if wrong:
-        print(f"\nmistakes at {chosen['threshold']:.2f}:")
-        for kind, row in wrong:
-            print(f"  {kind:14} score={row['score']:.2f} match={row['candidate']}  {row['sentence'][:120]}")
+    print(f"{len(scored)} sentences: {len(positives)} violations ({len(positives)/len(scored):.1%}); "
+          f"phrase pass reaches {candidate_recall:.0%} of them ({elapsed} ms)")
+    print(f"split: by source file, seed {split['seed']}, from {os.path.relpath(SPLIT_PATH)}")
+    print_tables(train, test, ev, scored)
+    if sweep:
+        print_sweep(scored, threshold)
     return 0
 
 
