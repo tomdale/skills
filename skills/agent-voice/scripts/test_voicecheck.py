@@ -76,6 +76,25 @@ class CandidateTests(unittest.TestCase):
         self.assertIn("carry", found[0]["matched"])
 
 
+class RankingTests(unittest.TestCase):
+    def test_every_pattern_has_a_prior(self):
+        self.assertEqual({name for name, _, _ in vc.PATTERNS}, set(vc.PRIORS))
+
+    def test_rank_blends_model_and_best_pattern_prior(self):
+        expected = vc.RANK_WEIGHT * 0.8 + (1 - vc.RANK_WEIGHT) * max(vc.PRIORS["rather than"], vc.PRIORS["passive voice"])
+        self.assertAlmostEqual(vc.rank_score(0.8, ["rather than", "passive voice"]), expected)
+
+    def test_unknown_or_missing_pattern_takes_the_base_rate(self):
+        base = vc.RANK_WEIGHT * 0.5 + (1 - vc.RANK_WEIGHT) * vc.PRIOR_BASE_RATE
+        self.assertAlmostEqual(vc.rank_score(0.5, ["no phrase"]), base)
+        self.assertAlmostEqual(vc.rank_score(0.5, []), base)
+
+    def test_candidate_is_not_candor_grading(self):
+        self.assertEqual(vc.candidates("Each candidate goes to the model.")[0], [])
+        self.assertEqual(vc.candidates("An honest answer.")[0][0]["matched"], ["candor grading"])
+        self.assertEqual(vc.candidates("Candor matters here.")[0][0]["matched"], ["candor grading"])
+
+
 class CorpusTests(unittest.TestCase):
     def test_public_corpus_has_provenance_and_no_session_identifiers(self):
         path = os.path.join(os.path.dirname(__file__), "evals", "corpus.jsonl")

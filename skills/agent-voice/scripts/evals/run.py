@@ -15,8 +15,11 @@ source use the context stored in the row.
 Rows are split by source file into train and test (split.json, fixed seed), so
 no document contributes to both halves. Four methods are scored on each half:
 the phrase pass alone, a pattern-precision rule, the model pass at the shipped
-threshold, and the model score blended with train pattern precision. Everything
-fitted (pattern precision, blend weight, blend threshold) uses train rows only.
+threshold, and the model score blended with smoothed train pattern precision
+(priors.py; this blend ranks findings in voicecheck but does not flag them,
+because it failed the fixture guardrail). Ranking quality is average precision
+over the candidates, for the old ranking key and the shipped one. Everything
+fitted (pattern precision, blend weights and threshold) uses train rows only.
 
     ./run.py                   # by-file tables, pattern table, bootstrap lift
     ./run.py --sweep           # also sweep the model threshold on all rows
@@ -41,6 +44,9 @@ import sys
 import time
 from importlib.machinery import SourceFileLoader
 
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import priors as priors_lib  # noqa: E402
+
 HERE = os.path.dirname(os.path.realpath(__file__))
 TOOL = os.path.join(os.path.dirname(HERE), "voicecheck")
 vc = SourceFileLoader("voicecheck_tool", TOOL).load_module()
@@ -50,8 +56,15 @@ CHUNK = 20
 SPLIT_SEED = 20240611
 SPLIT_PATH = os.path.join(HERE, "split.json")
 PRECISION_RULE = 0.5
+BLEND_METHOD = "blend, not shipped"
 BOOTSTRAP_SEED = 7
 BOOTSTRAP_ROUNDS = 2000
+# The ranking key before measured precision: model score times a hand-set prior
+# per pattern, 0.5 for the rest. Kept only as the comparison baseline.
+OLD_RANK_PRIORS = {
+    "candor grading": 1.00, "gets no X at all": 1.00, "vibe word": 0.78, "evidence framing": 0.50,
+    "em-dash aside": 0.50, "ascribed intent": 0.50, "rather than": 0.35, "minimizer": 0.25, "instead of": 0.22,
+}
 BLEND_WEIGHTS = tuple(w / 10 for w in range(0, 11))
 BLEND_THRESHOLDS = tuple(t / 100 for t in range(5, 100, 5))
 
@@ -338,19 +351,38 @@ def pattern_table(rows, precision, threshold=None):
     return table
 
 
+def old_rank_key(row):
+    prior = max((OLD_RANK_PRIORS.get(m, 0.5) for m in row["matched"]), default=0.5)
+    return row["score"] * prior
+
+
+def ranking_ap(rows, key):
+    """Average precision of the phrase-pass candidates ranked by key(row), descending."""
+    cands = [r for r in rows if r["candidate"]]
+    return priors_lib.average_precision([key(r) for r in cands], [bool(r["label"]) for r in cands])
+
+
 def evaluate_methods(train, test):
-    """All four methods on both halves, fit on train only."""
+    """All methods on both halves, and old versus new ranking, fit on train only."""
     precision = pattern_precision(train)
     fallback = candidate_base_rate(train)
-    weight, blend_threshold = fit_blend(train, precision, fallback)
-    out = {"precision": precision, "blend": {"weight": weight, "threshold": blend_threshold, "fallback": fallback}, "splits": {}, "predictions": {}}
+    smoothed = priors_lib.smoothed_priors(train, [n for n, _, _ in vc.PATTERNS])
+    weight, blend_threshold = fit_blend(train, smoothed, fallback)
+    rank_weight = priors_lib.fit_rank_weight(train, [n for n, _, _ in vc.PATTERNS])
+    new_key = lambda r: priors_lib.blended_key(r, smoothed, fallback, rank_weight)
+    out = {"precision": precision, "priors": smoothed,
+           "blend": {"weight": weight, "threshold": blend_threshold, "fallback": fallback, "rankWeight": rank_weight},
+           "ranking": {name: {"old": ranking_ap(rows, old_rank_key), "new": ranking_ap(rows, new_key),
+                                     "model alone": ranking_ap(rows, lambda r: r["score"])}
+                       for name, rows in (("train", train), ("test", test))},
+           "splits": {}, "predictions": {}}
     for name, rows in (("train", train), ("test", test)):
         actual = [bool(r["label"]) for r in rows]
         preds = {
             "phrase pass alone": predict_phrase(rows),
             f"pattern precision >= {PRECISION_RULE}": predict_pattern_rule(rows, precision),
             f"model at {vc.DEFAULT_THRESHOLD}": predict_model(rows),
-            "model + pattern precision": predict_blend(rows, precision, fallback, weight, blend_threshold),
+            BLEND_METHOD: predict_blend(rows, smoothed, fallback, weight, blend_threshold),
         }
         out["splits"][name] = {m: prf(p, actual) for m, p in preds.items()}
         out["predictions"][name] = (preds, actual)
@@ -393,21 +425,38 @@ def print_tables(train, test, ev, scored):
         for method, m in ev["splits"][name].items():
             print(f"  {method:32} {m['f1']:6.3f} {m['precision']:6.3f} {m['recall']:6.3f}  {m['tp']:3} {m['fp']:3} {m['fn']:3}")
     b = ev["blend"]
-    print(f"\nblend: {b['weight']:.1f} x model score + {1 - b['weight']:.1f} x best train pattern precision "
+    print(f"\nblend (not shipped): {b['weight']:.1f} x model score + {1 - b['weight']:.1f} x smoothed train pattern precision "
           f"(unseen pattern = train candidate base rate {b['fallback']:.2f}); flag at >= {b['threshold']:.2f}; "
           f"weight and threshold fit on train F1")
+    print(f"\nranking over phrase-pass candidates, average precision (old key: model score x hand-set prior; "
+          f"new key: {b['rankWeight']:.1f} x model score + {1 - b['rankWeight']:.1f} x smoothed train precision):")
+    print(f"  {'split':6} {'candidates':>10} {'old AP':>7} {'new AP':>7} {'model-only AP':>14}")
+    for name, rows in (("train", train), ("test", test)):
+        r = ev["ranking"][name]
+        print(f"  {name:6} {sum(1 for x in rows if x['candidate']):10} {r['old']:7.3f} {r['new']:7.3f} {r['model alone']:14.3f}")
+    print("\ndecision rule, test F1:")
+    print(f"  {'rule':32} {'F1':>6} {'prec':>6} {'rec':>6}")
+    for label, key in (("old: model at %s" % vc.DEFAULT_THRESHOLD, f"model at {vc.DEFAULT_THRESHOLD}"),
+                       ("new: model at %s (shipped)" % vc.DEFAULT_THRESHOLD, f"model at {vc.DEFAULT_THRESHOLD}"),
+                       ("blend (rejected by fixtures)", BLEND_METHOD)):
+        m = ev["splits"]["test"][key]
+        print(f"  {label:32} {m['f1']:6.3f} {m['precision']:6.3f} {m['recall']:6.3f}")
+    shipped = {n: round(v, 2) for n, v in vc.PRIORS.items()}
+    fresh = {n: round(v, 2) for n, v in ev["priors"].items()}
+    status = "match" if shipped == fresh and vc.RANK_WEIGHT == b["rankWeight"] else "DIFFER; rerun priors.py --write"
+    print(f"voicecheck's embedded priors and ranking weight {status} the ones computed from this split")
 
     table = pattern_table(scored, ev["precision"])
     print(f"\nper pattern, all rows the phrase pass selected, model at {vc.DEFAULT_THRESHOLD}:")
-    print(f"  {'pattern':28} {'hits':>5} {'viol':>5} {'trainP':>7} {'model tp':>9} {'model fp':>9}")
+    print(f"  {'pattern':28} {'hits':>5} {'viol':>5} {'trainP':>7} {'prior':>6} {'model tp':>9} {'model fp':>9}")
     seen = set(table)
     for name, _, _ in vc.PATTERNS:
         e = table.get(name, {"hits": 0, "violations": 0, "model_tp": 0, "model_fp": 0, "train_precision": None})
         tp_ = e.get("train_precision")
-        print(f"  {name:28} {e['hits']:5} {e['violations']:5} {('%.2f' % tp_) if tp_ is not None else '    -':>7} {e['model_tp']:9} {e['model_fp']:9}")
+        print(f"  {name:28} {e['hits']:5} {e['violations']:5} {('%.2f' % tp_) if tp_ is not None else '    -':>7} {ev['priors'].get(name, float('nan')):6.2f} {e['model_tp']:9} {e['model_fp']:9}")
     for name in sorted(seen - {p[0] for p in vc.PATTERNS}):
         e = table[name]
-        print(f"  {name:28} {e['hits']:5} {e['violations']:5} {'-':>7} {e['model_tp']:9} {e['model_fp']:9}")
+        print(f"  {name:28} {e['hits']:5} {e['violations']:5} {'-':>7} {'-':>6} {e['model_tp']:9} {e['model_fp']:9}")
 
     preds, actual = ev["predictions"]["test"]
     model_key, rule_key = f"model at {vc.DEFAULT_THRESHOLD}", f"pattern precision >= {PRECISION_RULE}"
@@ -484,6 +533,7 @@ def main(argv):
         print(json.dumps({
             "splits": ev["splits"],
             "blend": ev["blend"],
+            "ranking": ev["ranking"],
             "patternTable": pattern_table(scored, ev["precision"]),
             "modelLiftOverRuleTestF1": {"point": point, "lo": lo, "hi": hi},
             "sentences": len(scored),

@@ -3,7 +3,9 @@
 
 A phrase pass selects candidate sentences. An AI Gateway decision model checks
 each candidate against the voice standard using its Markdown context. A finding
-requires at least the threshold probability of a problem. Without a model key,
+requires at least the threshold probability of a problem. Findings are ranked by
+that probability blended with the precision measured for the phrases the
+sentence matched. Without a model key,
 the phrase pass reports candidates for the reader to judge.
 
 The five problems, from the `agent-voice` skill:
@@ -61,7 +63,7 @@ PATTERNS: list[tuple[str, str, str]] = [
     ("verdict verb", "subject", r"\b(?:survives?|survived|surviving|(?:still )?holds|(?:still )?stands)\b[^.!?\n]{0,60}:"),
     ("ascribed intent", "subject", r"\b(?:deliberately|intentionally)\s+(?:quieter|louder|softer|brighter|darker|calmer|more|less)\b|\b(?:quieter|louder|softer|brighter|darker)\s+(?:on purpose|by design)\b"),
     ("evidence framing", "writer", r"\b(?:evidence|findings?|observations?|observed|inferred|proves?|proven|certainty|corroborat\w+)\b"),
-    ("candor grading", "writer", r"\b(?:honest\w*|candid\w*|frankly|transparent\w*)\b"),
+    ("candor grading", "writer", r"\b(?:honest\w*|candid(?:ly|ness)?|candor|frankly|transparent\w*)\b"),
     ("performed doubt", "writer", r"\b(?:somewhere in|hard to say|not 100% sure|cannot yet|can'?t yet|not sure exactly)\b"),
     ("vibe word", "writer", r"\b(?:reads as|feels like|actually|genuinely)\b"),
     ("em-dash aside", "writer", r"—[^—\n]{40,}—"),
@@ -142,19 +144,48 @@ DECISION = (
 
 STRICT = "Flag the target when the wording itself is the defect. " + DECISION
 
-# Phrase reliability from an earlier audit ranks model findings. Patterns without
-# an estimate use 0.5; the estimates are not calibrated model probabilities.
+# A finding needs the model probability at the threshold. Ranking blends that
+# probability with the precision each matched pattern measured on the train
+# split (see rank_score). The measured precision was tried as part of the flag
+# decision and cost fixture recall, so it ranks and does not flag. The block
+# below is generated; edit evals/priors.py, not these values.
+# BEGIN GENERATED PRIORS (regenerate with: evals/priors.py --scores FILE --write)
+# Train-split pattern precision, smoothed toward the base rate; see evals/priors.py.
+PRIOR_BASE_RATE = 0.53
+RANK_WEIGHT = 0.5
 PRIORS = {
-    "candor grading": 1.00,
-    "gets no X at all": 1.00,
-    "vibe word": 0.78,
-    "evidence framing": 0.50,
-    "em-dash aside": 0.50,
-    "ascribed intent": 0.50,
-    "rather than": 0.35,
-    "minimizer": 0.25,
-    "instead of": 0.22,
+    "rather than": 0.26,
+    "instead of": 0.21,
+    "not X but Y": 0.53,
+    "X, not Y": 0.25,
+    "bold fragment": 0.26,
+    "emphasis lead-in": 0.53,
+    "gets no X at all": 0.53,
+    "nothing but": 0.53,
+    "minimizer": 0.76,
+    "carry": 0.72,
+    "name verb": 0.38,
+    "component ownership": 0.76,
+    "state phrasing": 0.69,
+    "says so": 0.41,
+    "passive voice": 0.72,
+    "abstract verb": 0.68,
+    "data motion": 0.35,
+    "gating word": 0.35,
+    "verdict verb": 0.53,
+    "ascribed intent": 0.53,
+    "evidence framing": 0.35,
+    "candor grading": 0.53,
+    "performed doubt": 0.53,
+    "vibe word": 0.76,
+    "em-dash aside": 0.35,
+    "absolute": 0.68,
+    "document tour": 0.61,
+    "importance opener": 0.53,
+    "mid-dot chain": 0.76,
+    "draft byline": 0.53,
 }
+# END GENERATED PRIORS
 
 FIXES = {
     "subject": "name what the thing does, then what happened to it",
@@ -412,6 +443,16 @@ def score_all(items, model: str, key: str, timeout: float = 60):
     return answers, cost, notes
 
 
+def rank_score(model_score: float, matched) -> float:
+    """The ranking key: model probability blended with pattern precision.
+
+    The prior is the best among the patterns the sentence matched; a pattern
+    with no entry, and a sentence with no phrase match, take the base rate.
+    """
+    prior = max((PRIORS.get(name, PRIOR_BASE_RATE) for name in matched), default=PRIOR_BASE_RATE)
+    return RANK_WEIGHT * model_score + (1 - RANK_WEIGHT) * prior
+
+
 def report(findings, *, as_json, elapsed_ms, cost, checked, model, total):
     if as_json:
         print(
@@ -478,8 +519,9 @@ def selftest(model: str, key: str) -> int:
         value = valid_score(answers.get(f"g{index}"))
         score = 0.0 if value is None else value
         scored.append((score, case["flag"], case["sentence"]))
-        # A default run scores only phrase candidates, and reports an unscored
-        # candidate as a phrase finding.
+        # A default run scores only phrase candidates, flags one when its model
+        # score reaches the threshold, and reports an unscored candidate as a
+        # phrase finding.
         is_candidate = bool(candidates(case["sentence"])[0])
         reported = is_candidate and (value is None or value >= DEFAULT_THRESHOLD)
         if reported and case["flag"]:
@@ -589,8 +631,7 @@ def main(argv: list[str]) -> int:
             family = (answers.get(f"f{index}") or {}).get("choice") or "none"
             if family not in FIXES:
                 family = _family_of(item["matched"][0])
-            prior = max((PRIORS.get(name, 0.5) for name in item["matched"]), default=0.5)
-            findings.append({**item, "problem": family, "confidence": score, "rank": score * prior})
+            findings.append({**item, "problem": family, "confidence": score, "rank": rank_score(score, item["matched"])})
         findings.sort(key=lambda f: -f["rank"])
         if unscored and not notes:
             notes.append("model response omitted candidate scores; phrase pass for unscored sentences")
