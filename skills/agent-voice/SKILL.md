@@ -239,12 +239,13 @@ in several passes than in one rewrite.
    description, commit message, skill or instruction text. Pipe text to
    `scripts/voicecheck -` when there is no file. A reply written inside a session
    needs no check. By default, `voicecheck` searches for known phrases and asks a
-   small decision model about up to 24 candidate sentences. It reports the sentence,
-   the phrase that tripped it, and the problem to fix. Use `--json` for a script,
+   small decision model about every candidate sentence, 24 per request. It reports
+   the sentence, the phrase that tripped it, and the problem to fix. Use `--json` for a script,
    `--top N` for a shorter list, `--no-model` to see the phrases alone, and
    `--exhaustive` to score every sentence. The phrase pass still runs when
-   `AI_GATEWAY_API_KEY` is unset. Expect false alarms; read ranked results from
-   the top and stop when they stop being useful.
+   `AI_GATEWAY_API_KEY` is unset. About 4 in 10 flags in held-out evaluation were
+   false alarms; read ranked results from the top and stop when they stop being
+   useful.
 2. Change a sentence only where the flagged word states nothing. "no frames were
    measured", "the stage has not started" and "this path runs only in tests"
    keep their words. Then read for what no checker sees: whether two sentences

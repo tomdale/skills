@@ -32,7 +32,7 @@ EVALUATE_URL = "https://ai-gateway.vercel.sh/v1/evaluate"
 DEFAULT_MODEL = "openai/gpt-6-luna-decisions"
 DEFAULT_THRESHOLD = 0.5
 DEFAULT_TOP = 10
-MAX_CANDIDATES = 24
+REQUEST_SIZE = 24
 SAFETY_IDENTIFIER_ENV = "VOICECHECK_SAFETY_IDENTIFIER"
 
 # One row per phrase worth naming. `family` describes the problem the decision
@@ -370,6 +370,48 @@ def ask(items, model: str, key: str, timeout: float):
     return answers, cost
 
 
+def valid_score(answer) -> float | None:
+    """The problem probability in one answer, or None when it is missing or malformed."""
+    score = ((answer or {}).get("probabilities") or {}).get("problem")
+    if isinstance(score, bool) or not isinstance(score, (int, float)) or not 0 <= score <= 1:
+        return None
+    return float(score)
+
+
+def score_all(items, model: str, key: str, timeout: float = 60):
+    """Score every item in successive requests of REQUEST_SIZE.
+
+    Returns answers keyed g<i>/f<i> by position in `items`, the cost, and notes.
+    A failed request is retried once. When it fails again, its items get no
+    answer and the caller falls back to the phrase pass for them; later requests
+    still run.
+    """
+    answers: dict = {}
+    cost = 0.0
+    notes: list[str] = []
+    for start in range(0, len(items), REQUEST_SIZE):
+        chunk = items[start : start + REQUEST_SIZE]
+        result = None
+        for attempt in (1, 2):
+            try:
+                result = ask(chunk, model, key, timeout)
+                break
+            except (urllib.error.URLError, TimeoutError, ValueError) as error:
+                failure = error
+        if result is None:
+            notes.append(
+                f"model pass failed for {len(chunk)} candidate(s) after a retry ({failure}); "
+                "phrase pass for those"
+            )
+            continue
+        chunk_answers, chunk_cost = result
+        cost += chunk_cost
+        for number in range(len(chunk)):
+            answers[f"g{start + number}"] = chunk_answers.get(f"g{number}", {})
+            answers[f"f{start + number}"] = chunk_answers.get(f"f{number}", {})
+    return answers, cost, notes
+
+
 def report(findings, *, as_json, elapsed_ms, cost, checked, model, total):
     if as_json:
         print(
@@ -401,7 +443,7 @@ def report(findings, *, as_json, elapsed_ms, cost, checked, model, total):
     print(f"voicecheck: {total} finding(s) in {checked} sentences")
     if total > len(findings):
         print(f"  showing the top {len(findings)}")
-    print("  This is a first pass: expect roughly a third of these to be false alarms.\n")
+    print("  This is a first pass: in held-out evaluation, about 4 in 10 flags were false alarms.\n")
     for f in findings:
         print(f'  line {f["line"]}  {f["problem"]} ({f["confidence"]:.2f})')
         print(f'    {f["sentence"]}')
@@ -425,13 +467,25 @@ def selftest(model: str, key: str) -> int:
         for i, c in enumerate(cases)
     ]
     started = time.monotonic()
-    answers, cost = ask(items, model, key, timeout=60)
+    answers, cost, notes = score_all(items, model, key)
     elapsed_ms = int((time.monotonic() - started) * 1000)
+    for note in notes:
+        print(f"voicecheck: {note}", file=sys.stderr)
     scored = []
+    in_default_run = 0
+    default_flagged_clean = 0
     for index, case in enumerate(cases):
-        answer = answers.get(f"g{index}") or {}
-        score = (answer.get("probabilities") or {}).get("problem", 0.0)
+        value = valid_score(answers.get(f"g{index}"))
+        score = 0.0 if value is None else value
         scored.append((score, case["flag"], case["sentence"]))
+        # A default run scores only phrase candidates, and reports an unscored
+        # candidate as a phrase finding.
+        is_candidate = bool(candidates(case["sentence"])[0])
+        reported = is_candidate and (value is None or value >= DEFAULT_THRESHOLD)
+        if reported and case["flag"]:
+            in_default_run += 1
+        elif reported:
+            default_flagged_clean += 1
     violations = [s for s in scored if s[1]]
     clean = [s for s in scored if not s[1]]
     caught = sum(1 for score, _, _ in violations if score >= DEFAULT_THRESHOLD)
@@ -442,8 +496,10 @@ def selftest(model: str, key: str) -> int:
     worst_violation = min(score for score, _, _ in violations)
     best_clean = max(score for score, _, _ in clean)
     ranked_apart = worst_violation > best_clean
-    print(f"\ncaught {caught}/{len(violations)} violations, {flagged_clean}/{len(clean)} clean "
+    print(f"\nby score alone: caught {caught}/{len(violations)} violations, {flagged_clean}/{len(clean)} clean "
           f"sentences flagged at {DEFAULT_THRESHOLD}, {elapsed_ms} ms, ${cost:.6f}")
+    print(f"through the phrase pass, as a default run: caught {in_default_run}/{len(violations)} violations, "
+          f"{default_flagged_clean}/{len(clean)} clean sentences flagged")
     print(f"every violation ranks above every clean sentence: {ranked_apart} "
           f"(lowest violation {worst_violation:.2f} vs highest clean {best_clean:.2f})")
     return 0 if caught == len(violations) else 1
@@ -459,7 +515,7 @@ def main(argv: list[str]) -> int:
     threshold = DEFAULT_THRESHOLD
     top = DEFAULT_TOP
     model = DEFAULT_MODEL
-    limit = MAX_CANDIDATES
+    limit = None
     paths = []
     skip_next = False
     for index, arg in enumerate(args):
@@ -517,27 +573,15 @@ def main(argv: list[str]) -> int:
     key = os.environ.get("AI_GATEWAY_API_KEY", "").strip()
 
     if found and not no_model and key:
-        answers: dict = {}
-        cost = 0.0
-        pending = found if exhaustive else found[:limit]
-        for start in range(0, len(pending), MAX_CANDIDATES):
-            chunk = pending[start : start + MAX_CANDIDATES]
-            try:
-                chunk_answers, chunk_cost = ask(chunk, model, key, timeout=60)
-            except (urllib.error.URLError, TimeoutError, ValueError) as error:
-                notes.append(f"model pass failed ({error}); phrase pass for unscored sentences")
-                break
-            for number in range(len(chunk)):
-                answers[f"g{start + number}"] = chunk_answers.get(f"g{number}", {})
-                answers[f"f{start + number}"] = chunk_answers.get(f"f{number}", {})
-            cost += chunk_cost
+        pending = found if limit is None else found[:limit]
+        skipped = [] if limit is None else found[limit:]
+        answers, cost, notes = score_all(pending, model, key)
         findings = []
         unscored = []
         for index, item in enumerate(pending):
             answer = answers.get(f"g{index}") or {}
-            probabilities = answer.get("probabilities") or {}
-            score = probabilities.get("problem")
-            if isinstance(score, bool) or not isinstance(score, (int, float)) or not 0 <= score <= 1:
+            score = valid_score(answer)
+            if score is None:
                 unscored.append(item)
                 continue
             if score < threshold:
@@ -550,7 +594,13 @@ def main(argv: list[str]) -> int:
         findings.sort(key=lambda f: -f["rank"])
         if unscored and not notes:
             notes.append("model response omitted candidate scores; phrase pass for unscored sentences")
-        for item in unscored + ([] if exhaustive else found[limit:]):
+        if skipped:
+            notes.append(
+                f"{len(skipped)} candidate(s) past --max-candidates {limit} were not scored "
+                "and are not findings:"
+                + "".join(f"\n  line {item['line']}: {item['sentence']}" for item in skipped)
+            )
+        for item in unscored:
             findings.append({**item, "problem": _family_of(item["matched"][0]), "confidence": 0.0})
     else:
         if not no_model and not key:

@@ -105,6 +105,7 @@ class EvaluatorTests(unittest.TestCase):
             out = io.StringIO()
             with mock.patch.dict(os.environ, {"AI_GATEWAY_API_KEY": "test-key"}), \
                  mock.patch.object(self.evaluator.vc, "ask", return_value=(answers, 0.0)), \
+                 mock.patch.object(self.evaluator, "load_split", side_effect=lambda r, resplit=False: self.evaluator.make_split(r)), \
                  contextlib.redirect_stdout(out):
                 result = self.evaluator.main(["--corpus", f.name, "--threshold", "0"])
         self.assertEqual(result, 0)
@@ -187,15 +188,16 @@ class GatewayTests(unittest.TestCase):
         def answer(items, model, key, timeout):
             self.assertEqual(model, "example/model")
             self.assertEqual(key, "test-key")
-            self.assertEqual(len(items), len(cases))
-            return {f"g{i}": {"probabilities": {"problem": float(case["flag"])}}
-                    for i, case in enumerate(cases)}, 0.0
+            self.assertLessEqual(len(items), vc.REQUEST_SIZE)
+            flags = {c["sentence"]: c["flag"] for c in cases}
+            return {f"g{i}": {"probabilities": {"problem": float(flags[item["sentence"]])}}
+                    for i, item in enumerate(items)}, 0.0
 
         with mock.patch.dict(os.environ, {"AI_GATEWAY_API_KEY": "test-key"}), \
              mock.patch.object(vc, "ask", side_effect=answer) as ask, \
              contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(vc.main(["voicecheck", "--selftest", "--model", "example/model"]), 0)
-        self.assertEqual(ask.call_count, 1)
+        self.assertEqual(ask.call_count, -(-len(cases) // vc.REQUEST_SIZE))
 
     def test_failed_request_does_not_report_clean(self):
         result, output, err = self.run_cli(
@@ -228,6 +230,65 @@ class GatewayTests(unittest.TestCase):
         )
         self.assertEqual(result, 1)
         self.assertEqual(output["findings"][0]["matched"], ["no phrase"])
+
+    def many_candidates(self, count):
+        return "\n\n".join(f"The interface carries label {i}." for i in range(count))
+
+    def test_long_document_below_threshold_exits_clean(self):
+        count = vc.REQUEST_SIZE * 2 + 5
+        sizes = []
+
+        def ask(items, model, key, timeout):
+            sizes.append(len(items))
+            return {f"g{i}": {"probabilities": {"problem": 0.1}} for i in range(len(items))}, 0.0
+
+        result, output, err = self.run_cli(self.many_candidates(count), [], ask)
+        self.assertEqual(result, 0)
+        self.assertEqual(output["findings"], [])
+        self.assertEqual(sizes, [vc.REQUEST_SIZE, vc.REQUEST_SIZE, 5])
+        self.assertEqual(err, "")
+
+    def test_candidates_past_the_cap_are_listed_and_not_findings(self):
+        def ask(items, model, key, timeout):
+            return {f"g{i}": {"probabilities": {"problem": 0.1}} for i in range(len(items))}, 0.0
+
+        result, output, err = self.run_cli(self.many_candidates(30), ["--max-candidates", "26"], ask)
+        self.assertEqual(result, 0)
+        self.assertEqual(output["findings"], [])
+        self.assertIn("4 candidate(s) past --max-candidates 26", err)
+        self.assertIn("label 29", err)
+
+    def test_failed_request_is_retried_once(self):
+        answers = {"g0": {"probabilities": {"problem": 0.1}}}
+        calls = [urllib.error.URLError("blip"), (answers, 0.0)]
+        result, output, err = self.run_cli("The interface carries a label.", [], calls)
+        self.assertEqual(result, 0)
+        self.assertEqual(err, "")
+
+    def test_failed_chunk_falls_back_and_later_chunks_still_score(self):
+        count = vc.REQUEST_SIZE + 1
+        calls = [
+            urllib.error.URLError("down"),
+            urllib.error.URLError("down"),
+            ({"g0": {"probabilities": {"problem": 0.1}}}, 0.0),
+        ]
+        result, output, err = self.run_cli(self.many_candidates(count), [], calls)
+        self.assertEqual(result, 1)
+        self.assertEqual(len(output["findings"]), vc.REQUEST_SIZE)
+        self.assertTrue(all(f["confidence"] == 0 for f in output["findings"]))
+        self.assertIn(f"{vc.REQUEST_SIZE} candidate(s) after a retry", err)
+
+    def test_selftest_reports_both_counts(self):
+        def ask(items, model, key, timeout):
+            return {f"g{i}": {"probabilities": {"problem": 1.0}} for i in range(len(items))}, 0.0
+
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {"AI_GATEWAY_API_KEY": "test-key"}), \
+             mock.patch.object(vc, "ask", side_effect=ask), \
+             contextlib.redirect_stdout(out):
+            vc.main(["voicecheck", "--selftest"])
+        self.assertIn("by score alone: caught", out.getvalue())
+        self.assertIn("through the phrase pass, as a default run: caught", out.getvalue())
 
 
 if __name__ == "__main__":
