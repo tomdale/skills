@@ -1,75 +1,94 @@
 ---
 name: narrative
-description: Generate a narrative account of the changes on the current branch, written as prose suitable for a GitHub PR description or comment. Use when the user asks to describe, summarize, or narrate branch changes, write a PR description, or explain what changed on a branch.
+description: Generate a clear, scannable narrative of the changes on the current branch for a GitHub PR description or comment. Use when the user asks to describe, summarize, or narrate branch changes, write a PR description, or explain what changed on a branch.
 ---
 
 # Narrative
 
-Write a narrative account of the changes on this branch, using prose to walk a
-reader with no familiarity with the codebase through the changes, providing
-enough additional context to allow them to understand the intent and impact.
+Walk a reader with no familiarity with recent development through what this
+branch changes, why it changes it, and where to look in the diff.
 
 ## Preparation
 
-Before writing anything:
+Before writing:
 
-1. Read the full text of recent git commit messages for additional context.
-2. Read through the relevant parts of the implementation *prior* to the change,
-   to ensure you have a well-formed and holistic understanding of the existing
-   system.
-3. Read through the diff and understand the changes in full.
+1. Run `../../scripts/branch-context.sh` (resolved relative to this skill
+   directory, with `--base <branch>` for a stacked PR) when branch context is
+   not already available. It prints commits, changed files, `github_repo`,
+   `head_sha`, and precomputed `#diff-<sha256>` anchors.
+2. Read the full text of commit messages on the branch for intent and context.
+3. Read the surrounding implementation prior to the change so the narrative
+   fits the existing system.
+4. Read the diff in full, noting the largest, riskiest, or most surprising
+   files and any external or rollout dependencies.
 
-## Audience And Baseline
+## Audience and baseline
 
-- Anchor the narrative against the PR base branch, usually `main`, `master`, or
-  the detected merge base. Describe the world as the intended reviewer will see
-  it: base branch plus this PR.
-- Never write a PR description relative to an earlier draft, abandoned approach,
-  force-pushed commit, review iteration, or any other ephemeral work unless the
-  user explicitly asks for a progress report.
-- Do not say that the PR "now" does something, "replaces" a previous iteration,
-  "no longer" uses an approach, or "moves from" one temporary design to another
-  unless that contrast is meaningful against the base branch.
-- Before including any contrast or historical reference, ask: is the thing being
-  referred to likely to be relevant to the intended audience reading this, who
-  was not following every twist and turn of active development? If not, omit it
-  or move it to a private note instead of the PR narrative.
+- Anchor the description against the PR base branch (`main`, `master`, or the
+  base layer in a stack): reviewers see the base branch plus this PR, so
+  describe that combined state.
+- Include contrasts only when the prior state exists on the base branch; write
+  a progress report only when the user asks for one.
 
 ## Structure
 
-- Always set context first.
-- Begin with a summary:
-  - Relevant context prior to the change
-  - The goal of the changes
-  - Concise, broad overview of the changes
-  - Briefly describe how these changes work together to accomplish the goal
-- Break changes down into smaller groups of related changes.
-  - Explaining groups of changes across many files is usually more effective
-    than going file by file.
-- Elide small changes that are not meaningful to understanding the essence of
-  the change.
-- Find the right order for presenting changes so the reader starts with minimal
-  context, building on what they just learned with each step.
-- Build up to a clear, understandable conclusion that feels inevitable from
-  each logical step.
+- Open with a bare 1–2 sentence paragraph stating what changed, why, and any
+  external dependency or rollout constraint reviewers need up front.
+- On larger changes, group related work into 2–4 `##` sections ordered from
+  user-facing or system-level behavior down to architectural details. Small PRs
+  need only the opening paragraph and a few bullets, with no `##` headings.
+- Start each `##` section with a 1–2 sentence overview that stands on its own
+  when skimmed. Add concise supporting bullets below it (separated by a blank
+  line, `- `) when concrete details help; omit bullets when 1–2 sentences cover
+  the section.
+- Keep bullets short and scannable: one point per bullet, with no semicolons or
+  nested parentheticals. Use a short nested bullet list when enumerating
+  several related contracts or edge cases.
+- Explain non-obvious design tradeoffs, call out unusually large or surprising
+  files, and on multi-file diffs orient the reader with a one-sentence map of
+  where the main logic lives. Omit small changes that do not help a reviewer
+  understand the PR, along with flag catalogs, error-code dumps, and routine
+  repo chores (changesets, barrel exports) that are obvious from the file list.
+
+## Conceptual prose and diff links
+
+- Describe components and behaviors conceptually (`the request router`, `the
+  retry policy`, `the config parser`) and hyperlink those phrases directly to
+  the relevant file in the diff. Keep raw file paths and internal symbol names
+  out of prose unless a command or specific callout requires them.
+- Copy the precomputed `#diff-<sha256>` anchors from `branch-context.sh` (or
+  compute SHA-256 of the exact repo-relative UTF-8 path with no leading slash
+  and no trailing newline; hash the destination path for renames and the
+  original path for deletes). Never guess or invent a hash.
+- Choose the URL target based on PR state:
+  - Existing PR: `https://github.com/<owner>/<repo>/pull/<number>/files#diff-<sha256>`
+  - Unopened PR (no PR number yet): `https://github.com/<owner>/<repo>/compare/<base>...<head>#diff-<sha256>` for diff hunks, or `https://github.com/<owner>/<repo>/blob/<head-sha>/<path>` for durable file links
+  - Directories (which have no `#diff-` anchor): `https://github.com/<owner>/<repo>/tree/<head-branch>/<dir>`
+
+## Verification and gaps
+
+- Omit a testing or verification section when automated CI checks already tell
+  the whole story. Do not repeat passing unit test counts, linter runs, or
+  type-checks that CI displays.
+- Include a `## Verification and gaps` (or `## Verification`) section only when
+  there is information CI cannot show:
+  - Mock boundaries or unverified surfaces (unshipped backend endpoints,
+    missing E2E or staging coverage, platform limits)
+  - Non-obvious edge cases or invariants covered inside a large test diff
+  - Manual or real-world checks you ran outside CI and what they showed
+  - A copy-pasteable command to exercise the change locally when helpful
 
 ## Style
 
-- Professional but friendly.
-- Never condescend to the reader or act all-knowing.
-- Be precise and accurate without resorting to jargon.
-- Be extremely concise. Avoid fluff.
-  - No meta-commentary about the document itself or the argument you will make.
-  - No "the key insight" or similar phrases.
-  - Stick to the facts.
-- Limit value judgments to cases where there are indisputable problems or
-  improvements.
-- Do not sound pleased with yourself or present ideas with inflated ego.
-- Do not use emdashes.
-- Use emoji very, very sparingly (only if it is the best option for conveying
-  meaning concisely).
+- Direct, plain, factual, and friendly without condescending.
+- Avoid fluff, meta-commentary about the document itself, inflated value
+  judgments, and emdashes.
+- Use emoji sparingly, only when a symbol conveys meaning more concisely than
+  words.
 
 ## Format
 
-- Use Markdown, appropriate for pasting into a GitHub PR description or comment.
-- Include a title.
+- Output Markdown ready for a GitHub PR body or comment.
+- Provide a concise PR title separately when writing a PR description, and keep
+  the body starting directly with the opening paragraph (no `# H1` title inside
+  the body).

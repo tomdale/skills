@@ -14,6 +14,7 @@ Print the current repository's branch context for ship-pr workflows:
 - ahead/behind counts
 - working tree summary
 - commits and diff stats relative to base
+- GitHub repo, HEAD SHA, and precomputed #diff-<sha256> anchors for changed files
 EOF
 }
 
@@ -70,6 +71,27 @@ else
   remote_name="$(git remote | head -n1 || true)"
 fi
 
+remote_url=""
+github_repo="none"
+if [[ -n "$remote_name" ]]; then
+  remote_url="$(git remote get-url "$remote_name" 2>/dev/null || true)"
+  case "$remote_url" in
+    https://github.com/*|http://github.com/*)
+      github_repo="${remote_url#*github.com/}"
+      github_repo="${github_repo%.git}"
+      ;;
+    git@github.com:*)
+      github_repo="${remote_url#git@github.com:}"
+      github_repo="${github_repo%.git}"
+      ;;
+    ssh://git@github.com/*)
+      github_repo="${remote_url#ssh://git@github.com/}"
+      github_repo="${github_repo%.git}"
+      ;;
+  esac
+fi
+
+head_sha="$(git rev-parse HEAD 2>/dev/null || true)"
 upstream_ref="$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null || true)"
 
 resolve_base_branch() {
@@ -125,12 +147,85 @@ fi
 echo "repo_root=$repo_root"
 echo "current_branch=$current_branch"
 echo "remote=${remote_name:-none}"
+echo "github_repo=${github_repo:-none}"
 echo "upstream=${upstream_ref:-none}"
+echo "head_sha=${head_sha:-none}"
 echo "base_branch=${base_branch:-unknown}"
 echo "base_ref=${base_ref:-unknown}"
 echo "ahead_of_base=$ahead_count"
 echo "behind_base=$behind_count"
 echo
+
+print_diff_anchors() {
+  local range="$1"
+  if command -v node >/dev/null 2>&1; then
+    git diff -z --name-status "$range" | node -e '
+      const crypto = require("node:crypto");
+      const fs = require("node:fs");
+      process.stdout.on("error", (err) => {
+        if (err && err.code === "EPIPE") process.exit(0);
+        throw err;
+      });
+      const buf = fs.readFileSync(0);
+      const parts = buf.toString("utf8").split("\0");
+      for (let i = 0; i < parts.length; ) {
+        const status = parts[i++];
+        if (!status) break;
+        if (status.startsWith("R") || status.startsWith("C")) {
+          const _oldPath = parts[i++];
+          const newPath = parts[i++];
+          if (newPath) {
+            const h = crypto.createHash("sha256").update(newPath, "utf8").digest("hex");
+            process.stdout.write(`${newPath}\t#diff-${h}\n`);
+          }
+        } else {
+          const p = parts[i++];
+          if (p) {
+            const h = crypto.createHash("sha256").update(p, "utf8").digest("hex");
+            process.stdout.write(`${p}\t#diff-${h}\n`);
+          }
+        }
+      }
+    '
+  elif command -v python3 >/dev/null 2>&1; then
+    git diff -z --name-status "$range" | python3 -c '
+import hashlib, signal, sys
+signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+parts = sys.stdin.buffer.read().split(b"\0")
+i = 0
+while i < len(parts):
+    status = parts[i].decode("utf-8", "surrogateescape")
+    i += 1
+    if not status:
+        break
+    if status.startswith(("R", "C")):
+        i += 1
+        path = parts[i] if i < len(parts) else b""
+        i += 1
+    else:
+        path = parts[i] if i < len(parts) else b""
+        i += 1
+    if path:
+        h = hashlib.sha256(path).hexdigest()
+        sys.stdout.write(f"{path.decode(\"utf-8\", \"surrogateescape\")}\t#diff-{h}\n")
+'
+  elif command -v shasum >/dev/null 2>&1 || command -v sha256sum >/dev/null 2>&1; then
+    local hash_cmd="sha256sum"
+    if command -v shasum >/dev/null 2>&1; then
+      hash_cmd="shasum -a 256"
+    fi
+    while IFS=$'\t' read -r status path1 path2; do
+      [[ -z "$status" ]] && continue
+      local target="$path1"
+      if [[ "$status" == R* || "$status" == C* ]] && [[ -n "${path2:-}" ]]; then
+        target="$path2"
+      fi
+      local h
+      h="$(printf '%s' "$target" | $hash_cmd | awk '{print $1}')"
+      printf '%s\t#diff-%s\n' "$target" "$h"
+    done < <(git diff --name-status "$range")
+  fi
+}
 
 echo "== git status --short --branch =="
 git status --short --branch
@@ -143,6 +238,10 @@ if [[ -n "$base_ref" ]]; then
 
   echo "== changed files vs $base_ref =="
   git diff --stat "$base_ref...HEAD" || true
+  echo
+
+  echo "== diff anchors vs $base_ref =="
+  print_diff_anchors "$base_ref...HEAD" || true
   echo
 fi
 

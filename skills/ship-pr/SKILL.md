@@ -28,8 +28,9 @@ First step: resolve the bundled helper script at
 the resolved absolute path in a single tool invocation, from the target repo or
 with the repo path as its argument. Use its output as the default inspection
 context before any manual git inspection and before staging, commit, push, or PR
-work. It resolves the base branch and runs the git commands most useful for
-understanding branch changes.
+work. It resolves the base branch and prints commits, changed files,
+`github_repo`, `head_sha`, and precomputed `#diff-<sha256>` anchors for diff
+links.
 
 Stacked PRs: when the branch is a layer of a GitHub stack (tracked by
 `gh stack`, built on another PR's head branch, or the user asks to stack it),
@@ -88,21 +89,16 @@ report the problem. Do not attempt to create the PR directly. After gh pr create
 --web succeeds, treat the browser handoff as complete: do not check whether the
 PR exists yet, do not poll for a PR URL, and do not fall back to manual non-web
 PR creation, because the user may submit the browser form asynchronously. Before
-writing any PR description text, explicitly invoke $tdx:narrative to
-generate narrative PR copy from the branch diff and commit history. The PR title
-and body must describe the final branch relative to the base branch, not
-relative to a previous draft of this PR, an abandoned approach, a force-pushed
-commit, or another temporary development iteration. Before including any
-contrast such as "now", "no longer", "replaces", or "moves from", ask whether
-the referenced prior state is likely to be relevant to the intended audience,
-who was not following every twist and turn of active development. If not, omit
-that contrast. Use the narrative output as the basis for the PR body, then apply
-a light Markdown pass for PR readability: keep the prose narrative, but add only
-modest structure such as a title, short section headings, or a brief summary
-list when it improves scanning. Do not turn it into a heavy template, checklist
-dump, or exhaustive taxonomy. Include the Linear ticket ID according to the
-Linear ticket rules when one is available or relevant. Derive a concise PR title
-that reflects the overall change rather than merely the last commit.
+writing any PR description text, explicitly invoke $tdx:narrative using the
+`branch-context.sh` output (including `github_repo`, `head_sha`, and precomputed
+`#diff-<sha256>` anchors) to generate a concise, scannable PR body ready for
+`--body-file`. Describe the final branch relative to its base branch, and follow
+$tdx:narrative's full GitHub URL templates when linking conceptual phrases to
+changed files (pull-request diff URLs when updating an existing PR, compare or
+blob URLs before a PR number exists). Include the Linear ticket ID according to
+the Linear ticket rules when one is available or relevant. Derive a concise PR
+title that reflects the overall change, and start the PR body directly with the
+opening paragraph.
 
 Core commands:
 `<resolved-absolute-path>/branch-context.sh [--base <branch>] [repo-path]`, gh auth
