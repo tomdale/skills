@@ -366,7 +366,7 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual(len(output["findings"]), 30)
         self.assertEqual(err, "")
 
-    def test_text_report_prints_all_findings_by_default_and_top_limits(self):
+    def test_text_report_prints_all_findings_by_default(self):
         text = "\n\n".join(f"Sentence {i} carries a label." for i in range(12))
 
         def answer(items, model, key, timeout):
@@ -384,16 +384,6 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual(result, 1)
         self.assertEqual(out_all.getvalue().count("matched: carry"), 12)
         self.assertNotIn("omitted", out_all.getvalue())
-
-        out_top = io.StringIO()
-        with mock.patch.dict(os.environ, {"AI_GATEWAY_API_KEY": "test-key"}), \
-             mock.patch.object(vc, "ask", side_effect=answer), \
-             mock.patch.object(vc.sys, "stdin", io.StringIO(text)), \
-             contextlib.redirect_stdout(out_top), contextlib.redirect_stderr(io.StringIO()):
-            result = vc.main(["voicecheck", "--top", "5"])
-        self.assertEqual(result, 1)
-        self.assertEqual(out_top.getvalue().count("matched: carry"), 5)
-        self.assertIn("7 more finding(s) omitted (--top 5)", out_top.getvalue())
 
     def test_text_report_labels_unscored_findings(self):
         out = io.StringIO()
@@ -446,7 +436,7 @@ class GatewayTests(unittest.TestCase):
         self.assertIn("--lines RANGE", out.getvalue())
         self.assertIn("Exit codes:", out.getvalue())
 
-        for flag in ("--bogus", "--all", "--exhaustive", "--max-candidates"):
+        for flag in ("--bogus", "--all", "--exhaustive", "--max-candidates", "--top", "--threshold"):
             with self.subTest(flag=flag):
                 err = io.StringIO()
                 with contextlib.redirect_stderr(err):

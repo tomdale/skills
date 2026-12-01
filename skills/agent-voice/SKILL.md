@@ -326,9 +326,8 @@ in several passes than in one rewrite.
    or with `--no-model`, it prints phrase matches unscored. Use `--lines RANGE`
    (for example `--lines 120-160` or `--lines 40-`) to check an edited section
    of a long file while preserving surrounding Markdown context, `--json` for
-   machine-readable output, `--top N` for a shorter ranked list, and `--help`
-   for all options. Expect false alarms and judge every reported finding
-   against this standard.
+   machine-readable output, and `--help` for all options. Expect false alarms
+   and judge every reported finding against this standard.
 2. Change a sentence only where the flagged word states nothing. "no frames were
    measured", "the stage has not started" and "this path runs only in tests"
    keep their words. Then read for what no checker sees: whether two sentences

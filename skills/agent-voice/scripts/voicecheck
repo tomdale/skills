@@ -617,7 +617,7 @@ def ask(items, model: str, key: str, timeout: float):
     return answers, cost
 
 
-def report(findings, *, as_json, elapsed_ms, cost, checked, model, total, line_ranges=None):
+def report(findings, *, as_json, elapsed_ms, cost, checked, model, line_ranges=None):
     if as_json:
         payload = {
             "findings": [
@@ -644,9 +644,7 @@ def report(findings, *, as_json, elapsed_ms, cost, checked, model, total, line_r
         scope = f", lines {format_line_ranges(line_ranges)}" if line_ranges else ""
         print(f"voicecheck: clean ({checked} sentences{scope}, {elapsed_ms} ms, ${cost:.6f})")
         return
-    print(f"voicecheck: {total} finding(s) in {checked} sentences")
-    if total > len(findings):
-        print(f"  showing the top {len(findings)}")
+    print(f"voicecheck: {len(findings)} finding(s) in {checked} sentences")
     print("  This is a first pass: expect roughly a third of these to be false alarms.\n")
     for f in findings:
         score_label = f"{f['confidence']:.2f}" if f.get("scored", True) else "unscored"
@@ -731,20 +729,6 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--no-model", action="store_true", help="Run the phrase pass only without AI Gateway.")
     parser.add_argument("--quiet", action="store_true", help="Suppress the report; rely on the exit code.")
     parser.add_argument(
-        "--threshold",
-        type=float,
-        default=DEFAULT_THRESHOLD,
-        metavar="FLOAT",
-        help=f"Minimum problem probability to report, from 0 to 1 (default: {DEFAULT_THRESHOLD}).",
-    )
-    parser.add_argument(
-        "--top",
-        type=int,
-        default=None,
-        metavar="N",
-        help="Show at most N highest-ranked findings (default: print all findings).",
-    )
-    parser.add_argument(
         "--model",
         default=DEFAULT_MODEL,
         metavar="MODEL",
@@ -764,13 +748,6 @@ def main(argv: list[str]) -> int:
         parsed = parser.parse_args(argv[1:])
     except SystemExit as exc:
         return int(exc.code) if isinstance(exc.code, int) else 2
-
-    if not 0.0 <= parsed.threshold <= 1.0:
-        print("voicecheck: --threshold must be between 0 and 1", file=sys.stderr)
-        return 2
-    if parsed.top is not None and parsed.top < 1:
-        print("voicecheck: --top must be at least 1", file=sys.stderr)
-        return 2
 
     line_ranges = None
     if parsed.lines:
@@ -842,7 +819,7 @@ def main(argv: list[str]) -> int:
             if isinstance(score, bool) or not isinstance(score, (int, float)) or not 0 <= score <= 1:
                 unscored.append(item)
                 continue
-            if score < parsed.threshold:
+            if score < DEFAULT_THRESHOLD:
                 continue
             family = (answers.get(f"f{index}") or {}).get("choice") or "none"
             if family not in FIXES:
@@ -866,12 +843,6 @@ def main(argv: list[str]) -> int:
     for note in notes:
         print(f"voicecheck: {note}", file=sys.stderr)
 
-    total = len(findings)
-    hidden = 0
-    if findings and parsed.top is not None and len(findings) > parsed.top:
-        hidden = len(findings) - parsed.top
-        findings = findings[: parsed.top]
-
     if parsed.quiet:
         return 1 if findings else 0
     report(
@@ -881,15 +852,11 @@ def main(argv: list[str]) -> int:
         cost=cost,
         checked=checked,
         model=parsed.model,
-        total=total,
         line_ranges=line_ranges,
     )
-    if not parsed.json:
-        if hidden:
-            print(f"  {hidden} more finding(s) omitted (--top {parsed.top})")
-        if findings:
-            scope = f" (lines {format_line_ranges(line_ranges)})" if line_ranges else ""
-            print(f"  in {source}{scope}")
+    if not parsed.json and findings:
+        scope = f" (lines {format_line_ranges(line_ranges)})" if line_ranges else ""
+        print(f"  in {source}{scope}")
     return 1 if findings else 0
 
 
