@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Catch the turns of phrase the agent-voice standard forbids.
+"""Check prose against the agent-voice standard.
 
-A phrase pass selects candidate sentences. An AI Gateway decision model checks
-each candidate against the voice standard using its Markdown context. A finding
-requires at least the threshold probability of a problem. Without a model key,
-the phrase pass reports candidates for the reader to judge.
+Every sentence in the input goes to an AI Gateway decision model with its
+Markdown context. The model returns a probability that the sentence breaks the
+standard and which of five problem families applies. A finding requires at least
+the calibrated threshold probability and a named problem family.
 
 The five problems, from the `agent-voice` skill:
 
@@ -14,12 +14,13 @@ The five problems, from the `agent-voice` skill:
   reader   it asserts importance or tours the document
   shape    padding whose rhythm carries it
 
-Exit codes: 0 clean, 1 findings, 2 the check could not run.
+Exit codes: 0 clean (every sentence scored), 1 findings, 2 error or incomplete scoring.
 """
 
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -31,56 +32,10 @@ import urllib.request
 
 EVALUATE_URL = "https://ai-gateway.vercel.sh/v1/evaluate"
 DEFAULT_MODEL = "openai/gpt-6-luna-decisions"
-DEFAULT_THRESHOLD = 0.5
+DEFAULT_THRESHOLD = 0.6
 BATCH_SIZE = 24
+MAX_WORKERS = 4
 SAFETY_IDENTIFIER_ENV = "VOICECHECK_SAFETY_IDENTIFIER"
-
-# One row per phrase worth naming. `family` describes the problem the decision
-# call confirms; the regex can be generous because the decision call decides.
-PATTERNS: list[tuple[str, str, str]] = [
-    ("rather than", "claim", r"\brather than\b"),
-    ("instead of", "claim", r"\binstead of\b"),
-    ("not X but Y", "claim", r"\bnot\s+\w+[,;]?\s+but\b"),
-    ("X, not Y", "claim", r",\s+not\s+\w+"),
-    ("bold fragment", "claim", r"(?m)^\s*\*\*[^*\n]{3,80}[.:]"),
-    ("emphasis lead-in", "claim", r"(?m)(?:^|\s)(?:\*\*|__|\*|_)[^\n*_]{3,80}(?:\*\*|__|\*|_)\s*:"),
-    ("gets no X at all", "subject", r"\bgets?\s+(?:no|nothing)\b[^.!?\n]{0,60}\bat all\b"),
-    ("nothing but", "subject", r"\bnothing\s+but\b|\bnothing\s+(?:tying|marking|holding|linking)\b"),
-    ("minimizer", "subject", r"\b(?:just|simply|merely|little more than|nothing else)\b"),
-    ("carry", "subject", r"\b(?:carry|carries|carried|carrying)\b"),
-    ("name verb", "subject", r"\b(?:names|named|naming)\b|(?<!\A)\bname\b"),
-    # A possessive ("its own X", "BB's own") is not ownership language, so only the
-    # verb and a bare "own" ("own the plan") reach the decision call.
-    ("component ownership", "subject", r"\b(?:owns|owning)\b|(?<!-)\bowned\b|(?<!\bits )(?<!\btheir )(?<!\bour )(?<!\byour )(?<!\bhis )(?<!\bher )(?<!\bmy )(?<!'s )(?<!\u2019s )\bown\b"),
-    ("state phrasing", "subject", r"\b(?:stay|stays|stayed|staying|remain|remains|remained|remaining|retain|retains|retained|retaining)\b"),
-    ("says so", "reader", r"\b(?:say|says|said)\s+so\b"),
-    ("passive voice", "subject", r"\b(?:am|is|are|was|were|be|been|being)\s+(?:(?:not|[a-z]+ly)\s+)?(?:[a-z]+ed|built|brought|done|given|held|kept|known|made|read|sent|shown|written)\b"),
-    # "X reads as Y" in any tense: the sentence gives a reading or a verdict and
-    # leaves out who or what did the reading.
-    ("reads as", "subject", r"\breads?\s+as\b"),
-    # "X gains Y" for what a change added: the sentence gives X the new part and
-    # leaves out the change and its author. Bare "gain" counts only after a modal or "to".
-    ("gains", "subject", r"\b(?:gains|gained|gaining)\b|\b(?:will|would|can|could|should|may|might|must|to)\s+gain\b"),
-    ("abstract verb", "subject", r"\b(?:becomes|leverages|utilises|utilizes)\s+(?:a|an|the|one|its)\b"),
-    ("data motion", "subject", r"\b(?:leaves?|leaving|left)\s+(?:the|your|this|its)\s+(?:machine|device|computer|laptop|network|browser|host|process)\b|\b(?:travels?|travell?ed|travell?ing|flows?|flowed|flowing)\b|\bmakes?\s+(?:its|their)\s+way\b|\b(?:ends?|ended)\s+up\s+(?:in|on|at)\b"),
-    ("gating word", "subject", r"\bgat(?:e|es|ed|ing)\b"),
-    ("verdict verb", "subject", r"\b(?:survives?|survived|surviving|(?:still )?holds|(?:still )?stands)\b[^.!?\n]{0,60}:"),
-    ("ascribed intent", "subject", r"\b(?:deliberately|intentionally)\s+(?:quieter|louder|softer|brighter|darker|calmer|more|less)\b|\b(?:quieter|louder|softer|brighter|darker)\s+(?:on purpose|by design)\b"),
-    ("evidence framing", "writer", r"\b(?:evidence|findings?|observations?|observed|inferred|proves?|proven|certainty|corroborat\w+)\b"),
-    ("candor grading", "writer", r"\b(?:honest\w*|candid\w*|frankly|transparent\w*)\b"),
-    ("performed doubt", "writer", r"\b(?:somewhere in|hard to say|not 100% sure|cannot yet|can'?t yet|not sure exactly)\b"),
-    ("vibe word", "writer", r"\b(?:feels like|actually|genuinely)\b"),
-    ("em-dash aside", "writer", r"—[^—\n]{40,}—"),
-    ("absolute", "reader", r"\bthe only\s+\w+\s+that\b|\bthe most important\b|\bthe whole point\b|\bthe one (?:real|thing|row|question|place|part)\b"),
-    ("document tour", "reader", r"\b(?:this page|this section|this document|the section below|listed below|at the top|as follows|the rest of this)\b"),
-    ("importance opener", "shape", r"\b(?:it'?s worth noting|importantly|crucially|needless to say)\b"),
-    # A colon sentence that opens with a count or a vague quantifier and counts the
-    # items that follow ("Two things I'd like from you:"). The decision call keeps
-    # a count that is itself the fact ("Three tests fail:").
-    ("count lead-in", "reader", r"^(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+|a few|a couple(?: of)?|several|some|a handful of)\s+[^.!?:]{0,80}:$"),
-    ("mid-dot chain", "reader", r"[·•]"),
-    ("draft byline", "reader", r"(?m)^(?:status|draft|version|author|owner|last updated|date|revision)\s*:"),
-]
 
 DEVICES = (
     "1. contrast: it says what a thing is not, preempting a complaint nobody made ('a line rather than a list'); "
@@ -94,9 +49,15 @@ DEVICES = (
     "5. unearned uniqueness: it asserts importance or uniqueness the sentence does not show ('the most "
     "important thing', 'the only row that', 'the whole point'); a bound a reader needs ('the only "
     "plugin-owned route is a navPanel') states the fact; "
-    "6. document furniture: it talks about the document instead of the subject ('this page shows'), adds "
-    "draft metadata nobody asked for ('Status: first draft'), or joins items with middle dots "
-    "('a · b · c'); "
+    "6. document furniture: it narrates layout the page or headings already show ('this page shows', "
+    "'the glossary closes the handbook', 'open issues are listed at the end'), adds unrequested draft "
+    "metadata ('Status: first draft'), states when facts were true or which source they reflect without "
+    "pinning a checkable release, export or commit ('details reflect main in March', 'was true in October'), "
+    "repeats a labeled document's proposal status ('nothing here is built yet', 'none of these exist yet', "
+    "or 'every option below is only a proposal' in a plan, proposal, draft or RFC), or joins items with "
+    "middle dots ('a · b · c'); sentences that state the document's job ('this RFC proposes a queue "
+    "migration'), route audiences to sections ('operators need Setup'), pin a checkable version ('this guide covers v2.3'), "
+    "or add status facts the label lacks ('Phase 1 shipped in March') are clean; "
     "7. abstract verb: it reaches for a verb that hides the action ('X becomes a panel', 'the field "
     "carries a title', 'the heading names the project' where a plainer verb exists); a component that "
     "surfaces or exposes something a reader uses ('the panel surfaces errors') states what it does; "
@@ -125,8 +86,10 @@ DEVICES = (
     "step ('the field is required'); "
     "11. formulaic join: it joins an affirmative and a negative claim as a set formula ('two items are not "
     "decisions but have to be settled'); "
-    "12. jargon or verdict lead-in: it uses 'gate' or 'gated' for an approval or condition, or announces a "
-    "verdict before a colon ('the rule holds: eight tests pass'); "
+    "12. jargon or verdict lead-in: it uses 'gate' or 'gated' for an approval or condition, announces a "
+    "verdict before a colon ('the rule holds: eight tests pass'), or opens with a verdict or metaphor "
+    "instead of naming what happened ('every retry is a guess at what the server meant', 'this release is "
+    "the moment the parser stops guessing'); "
     "13. data in motion: it makes data, a message or a request the subject of a motion verb and drops "
     "the program that moves it ('the excerpts leave the machine through the gateway', 'your keys never "
     "travel off the device', 'the payload makes its way to the server'); a sentence whose subject is the "
@@ -158,21 +121,6 @@ DECISION = (
 
 STRICT = "Flag the target when the wording itself is the defect. " + DECISION
 
-# Phrase reliability from an earlier audit ranks model findings. Patterns without
-# an estimate use 0.5; the estimates are not calibrated model probabilities.
-PRIORS = {
-    "candor grading": 1.00,
-    "gets no X at all": 1.00,
-    "vibe word": 0.78,
-    "reads as": 0.78,
-    "evidence framing": 0.50,
-    "em-dash aside": 0.50,
-    "ascribed intent": 0.50,
-    "rather than": 0.35,
-    "minimizer": 0.25,
-    "instead of": 0.22,
-}
-
 FIXES = {
     "subject": "name what the thing does, then what happened to it",
     "writer": "say what happened and let the reader weigh it",
@@ -182,10 +130,10 @@ FIXES = {
 }
 
 CRITERIA = {
-    "subject": "device 3, 7, 8, 9, 10, 13 or 14: intent on appearance, an abstract verb, a component made the actor of a task, state in place of behaviour, a missing actor the reader needs, data moving with no named sender, or a component that gains what a change added",
+    "subject": "device 3, 7, 8, 9, 10, 13 or 14: intent on appearance, an abstract verb, a component made the actor of a task, state in place of behaviour, a subject followed by 'says so', a missing actor the reader needs, data moving with no named sender, or a component that gains what a change added",
     "writer": "device 4: the writer's own certainty, candor or reading standing in the subject position",
-    "claim": "device 1, 11 or 12: a preemptive contrast, a formulaic affirmative and negative join, 'gate' jargon, or a verdict announced before a colon",
-    "reader": "device 5, 6 or 15: unearned uniqueness, talk about the document, unrequested draft metadata, items joined with middle dots, or a count of unnamed items before a list",
+    "claim": "device 1, 11 or 12: a preemptive contrast, a formulaic affirmative and negative join, 'gate' jargon, a verdict announced before a colon, or a verdict or metaphor opener instead of facts",
+    "reader": "device 5, 6 or 15: unearned uniqueness, layout narration or page tours, unrequested draft metadata, unpinned source or date framing, a sentence repeating that a labeled plan/proposal/draft/RFC is unbuilt or proposed, items joined with middle dots, or a count or vague quantifier ('a few', 'several') before unnamed items",
     "shape": "device 2: the sentence is padding because minimising words state nothing",
     "none": "none of these; the sentence states a fact about the work plainly, even when it uses one of the example words",
 }
@@ -468,10 +416,20 @@ def contextual_units(text: str):
         previous_was_list = is_list
 
 
-def units(text: str):
-    """Yield (line, sentence) for prose only, one unit per sentence."""
-    for line, sentence, _, _, _ in contextual_units(text):
-        yield line, sentence
+def units(text: str, line_ranges: list[tuple[int, int | None]] | None = None):
+    """Collect every sentence unit overlapping line_ranges with its Markdown context.
+
+    Nothing is excluded by keyword filter. When line_ranges is given, the full
+    document is parsed so headings, fences, table headers, and previous
+    paragraphs stay intact, and only blocks overlapping line_ranges are returned.
+    """
+    collected = []
+    for index, (line, sentence, block, context, _) in enumerate(contextual_units(text)):
+        end_line = line + block.count("\n")
+        if not in_line_ranges(line, end_line, line_ranges):
+            continue
+        collected.append({"offset": index, "line": line, "sentence": sentence, "context": context})
+    return collected
 
 
 def parse_line_ranges(specs: list[str]) -> list[tuple[int, int | None]]:
@@ -524,35 +482,6 @@ def format_line_ranges(ranges: list[tuple[int, int | None]]) -> str:
         else:
             parts.append(f"{lo}-{hi}")
     return ",".join(parts)
-
-
-def candidates(text: str, line_ranges: list[tuple[int, int | None]] | None = None):
-    """Candidate sentences, and how many sentences were examined at all.
-
-    Nothing is excluded. A quoted label, a component name and a sentence the
-    document marks as a bad example all still reach the decision call. The reader
-    of the report decides what to keep. When line_ranges is given, the full
-    document is parsed so headings, fences, table headers, and previous
-    paragraphs stay intact, and only blocks overlapping line_ranges are examined.
-    """
-    found = []
-    examined = 0
-    for index, (line, sentence, block, context, first) in enumerate(contextual_units(text)):
-        end_line = line + block.count("\n")
-        if not in_line_ranges(line, end_line, line_ranges):
-            continue
-        examined += 1
-        hits = []
-        for name, _, pattern in PATTERNS:
-            block_pattern = name in ("bold fragment", "emphasis lead-in")
-            if block_pattern and not first:
-                continue
-            if re.search(pattern, block if block_pattern else sentence, re.IGNORECASE):
-                hits.append(name)
-        if not hits:
-            continue
-        found.append({"offset": index, "line": line, "sentence": sentence, "matched": hits, "context": context})
-    return found, examined
 
 
 def safety_identifier() -> str:
@@ -617,7 +546,48 @@ def ask(items, model: str, key: str, timeout: float):
     return answers, cost
 
 
-def report(findings, *, as_json, elapsed_ms, cost, checked, model, line_ranges=None):
+def score_items(items, model: str, key: str, timeout: float = 60.0):
+    """Score items in bounded parallel batches, preserving item order."""
+    chunks = [items[start : start + BATCH_SIZE] for start in range(0, len(items), BATCH_SIZE)]
+    answers: dict = {}
+    cost = 0.0
+    errors: list[str] = []
+
+    def run_chunk(chunk):
+        return ask(chunk, model, key, timeout=timeout)
+
+    if len(chunks) <= 1:
+        results = []
+        for chunk in chunks:
+            try:
+                results.append((chunk, run_chunk(chunk), None))
+            except (urllib.error.URLError, TimeoutError, ValueError) as error:
+                results.append((chunk, None, str(error)))
+    else:
+        with ThreadPoolExecutor(max_workers=min(MAX_WORKERS, len(chunks))) as pool:
+            futures = [(chunk, pool.submit(run_chunk, chunk)) for chunk in chunks]
+            results = []
+            for chunk, future in futures:
+                try:
+                    results.append((chunk, future.result(), None))
+                except (urllib.error.URLError, TimeoutError, ValueError) as error:
+                    results.append((chunk, None, str(error)))
+
+    offset = 0
+    for chunk, res, err in results:
+        if err is not None:
+            errors.append(err)
+        else:
+            chunk_answers, chunk_cost = res
+            for number in range(len(chunk)):
+                answers[f"g{offset + number}"] = chunk_answers.get(f"g{number}", {})
+                answers[f"f{offset + number}"] = chunk_answers.get(f"f{number}", {})
+            cost += chunk_cost
+        offset += len(chunk)
+    return answers, cost, errors
+
+
+def report(findings, *, as_json, elapsed_ms, cost, checked, scored, model, line_ranges=None):
     if as_json:
         payload = {
             "findings": [
@@ -626,12 +596,12 @@ def report(findings, *, as_json, elapsed_ms, cost, checked, model, line_ranges=N
                     "sentence": f["sentence"],
                     "problem": f["problem"],
                     "confidence": round(f["confidence"], 2),
-                    "matched": f["matched"],
                     "fix": FIXES[f["problem"]],
                 }
                 for f in findings
             ],
             "checked": checked,
+            "scored": scored,
             "model": model,
             "costUsd": round(cost, 7),
             "elapsedMs": elapsed_ms,
@@ -640,55 +610,57 @@ def report(findings, *, as_json, elapsed_ms, cost, checked, model, line_ranges=N
             payload["lines"] = format_line_ranges(line_ranges)
         print(json.dumps(payload, indent=2))
         return
+    scope = f", lines {format_line_ranges(line_ranges)}" if line_ranges else ""
+    coverage = f"{checked} sentences scored" if scored == checked else f"{scored}/{checked} sentences scored"
     if not findings:
-        scope = f", lines {format_line_ranges(line_ranges)}" if line_ranges else ""
-        print(f"voicecheck: clean ({checked} sentences{scope}, {elapsed_ms} ms, ${cost:.6f})")
+        if scored == checked:
+            print(f"voicecheck: clean ({coverage}{scope}, {elapsed_ms} ms, ${cost:.6f})")
+        else:
+            print(f"voicecheck: incomplete ({coverage}{scope}, {elapsed_ms} ms, ${cost:.6f})")
         return
-    print(f"voicecheck: {len(findings)} finding(s) in {checked} sentences")
-    print("  This is a first pass: expect roughly a third of these to be false alarms.\n")
+    print(f"voicecheck: {len(findings)} finding(s) in {coverage}{scope}")
+    print("  Judge each finding against the agent-voice standard.\n")
     for f in findings:
-        score_label = f"{f['confidence']:.2f}" if f.get("scored", True) else "unscored"
-        print(f'  line {f["line"]}  {f["problem"]} ({score_label})')
+        print(f'  line {f["line"]}  {f["problem"]} ({f["confidence"]:.2f})')
         print(f'    {f["sentence"]}')
-        print(f'    matched: {", ".join(f["matched"])}')
         print(f'    fix: {FIXES[f["problem"]]}\n')
     print(f"  {elapsed_ms} ms, ${cost:.6f}, model {model}")
 
 
 def selftest(model: str, key: str) -> int:
-    """Run the labeled fixtures and report what a first pass cares about.
-
-    Recall first: every known violation should come back. False alarms are
-    acceptable when they rank below the violations, because the reader works
-    down a ranked list and stops when it stops paying.
-    """
+    """Run the labeled fixtures and check model recall and separation."""
     path = os.path.join(os.path.dirname(os.path.realpath(__file__)), "evals", "fixtures.jsonl")
     with open(path, encoding="utf-8") as fixtures:
         cases = [json.loads(line) for line in fixtures if line.strip()]
     items = [
-        {"offset": i, "line": i + 1, "sentence": c["sentence"], "matched": [c["why"]]}
+        {"offset": i, "line": i + 1, "sentence": c["sentence"], "context": c.get("context", "")}
         for i, c in enumerate(cases)
     ]
     started = time.monotonic()
-    answers, cost = ask(items, model, key, timeout=60)
+    answers, cost, errors = score_items(items, model, key, timeout=60)
     elapsed_ms = int((time.monotonic() - started) * 1000)
+    if errors:
+        print(f"voicecheck: --selftest request failed ({errors[0]})", file=sys.stderr)
+        return 2
     scored = []
     for index, case in enumerate(cases):
         answer = answers.get(f"g{index}") or {}
         score = (answer.get("probabilities") or {}).get("problem", 0.0)
-        scored.append((score, case["flag"], case["sentence"]))
-    violations = [s for s in scored if s[1]]
-    clean = [s for s in scored if not s[1]]
-    caught = sum(1 for score, _, _ in violations if score >= DEFAULT_THRESHOLD)
-    flagged_clean = sum(1 for score, _, _ in clean if score >= DEFAULT_THRESHOLD)
-    for score, flag, sentence in sorted(scored, reverse=True):
-        mark = "flag" if score >= DEFAULT_THRESHOLD else "    "
-        print(f"{mark} want={flag} p={score:.2f}  {sentence[:70]}")
-    worst_violation = min(score for score, _, _ in violations)
-    best_clean = max(score for score, _, _ in clean)
+        family = (answers.get(f"f{index}") or {}).get("choice") or "none"
+        flagged = score >= DEFAULT_THRESHOLD and family in FIXES
+        scored.append((score, family, flagged, case["flag"], case["sentence"]))
+    violations = [s for s in scored if s[3]]
+    clean = [s for s in scored if not s[3]]
+    caught = sum(1 for _, _, flagged, _, _ in violations if flagged)
+    flagged_clean = sum(1 for _, _, flagged, _, _ in clean if flagged)
+    for score, family, flagged, flag, sentence in sorted(scored, key=lambda x: -x[0]):
+        mark = "flag" if flagged else "    "
+        print(f"{mark} want={flag} p={score:.2f} fam={family:7}  {sentence[:70]}")
+    worst_violation = min(score for score, _, _, _, _ in violations)
+    best_clean = max(score for score, _, _, _, _ in clean)
     ranked_apart = worst_violation > best_clean
     print(f"\ncaught {caught}/{len(violations)} violations, {flagged_clean}/{len(clean)} clean "
-          f"sentences flagged at {DEFAULT_THRESHOLD}, {elapsed_ms} ms, ${cost:.6f}")
+          f"sentences flagged at {DEFAULT_THRESHOLD} (classified-only), {elapsed_ms} ms, ${cost:.6f}")
     print(f"every violation ranks above every clean sentence: {ranked_apart} "
           f"(lowest violation {worst_violation:.2f} vs highest clean {best_clean:.2f})")
     return 0 if caught == len(violations) else 1
@@ -705,7 +677,7 @@ def build_parser() -> argparse.ArgumentParser:
             "  voicecheck --lines 40- draft.md\n"
             "  voicecheck --lines 10-20,120-160 draft.md\n"
             "  git log -1 --format=%B | voicecheck -\n\n"
-            "Exit codes: 0 clean, 1 findings, 2 error."
+            "Exit codes: 0 clean, 1 findings, 2 error or incomplete scoring."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -726,7 +698,6 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument("--json", action="store_true", help="Print machine-readable JSON output.")
-    parser.add_argument("--no-model", action="store_true", help="Run the phrase pass only without AI Gateway.")
     parser.add_argument("--quiet", action="store_true", help="Suppress the report; rely on the exit code.")
     parser.add_argument(
         "--model",
@@ -757,8 +728,8 @@ def main(argv: list[str]) -> int:
             print(f"voicecheck: {error}", file=sys.stderr)
             return 2
 
+    key = os.environ.get("AI_GATEWAY_API_KEY", "").strip()
     if parsed.selftest:
-        key = os.environ.get("AI_GATEWAY_API_KEY", "").strip()
         if not key:
             print("voicecheck: --selftest needs AI_GATEWAY_API_KEY", file=sys.stderr)
             return 2
@@ -786,85 +757,68 @@ def main(argv: list[str]) -> int:
     else:
         if sys.stdin.isatty():
             print(__doc__.strip().splitlines()[0], file=sys.stderr)
-            print("usage: voicecheck [--lines RANGE] [--json] [--no-model] [FILE ...]  (or pipe text in; --help for options)", file=sys.stderr)
+            print("usage: voicecheck [--lines RANGE] [--json] [FILE ...]  (or pipe text in; --help for options)", file=sys.stderr)
             return 2
         text = sys.stdin.read()
         source = "<stdin>"
 
-    found, examined = candidates(text, line_ranges=line_ranges)
-    started = time.monotonic()
-    checked, cost, notes = examined, 0.0, []
-    key = os.environ.get("AI_GATEWAY_API_KEY", "").strip()
+    if not key:
+        print("voicecheck: needs AI_GATEWAY_API_KEY", file=sys.stderr)
+        return 2
 
-    if found and not parsed.no_model and key:
-        answers: dict = {}
-        cost = 0.0
-        for start in range(0, len(found), BATCH_SIZE):
-            chunk = found[start : start + BATCH_SIZE]
-            try:
-                chunk_answers, chunk_cost = ask(chunk, parsed.model, key, timeout=60)
-            except (urllib.error.URLError, TimeoutError, ValueError) as error:
-                notes.append(f"model pass failed ({error}); phrase pass for unscored sentences")
-                break
-            for number in range(len(chunk)):
-                answers[f"g{start + number}"] = chunk_answers.get(f"g{number}", {})
-                answers[f"f{start + number}"] = chunk_answers.get(f"f{number}", {})
-            cost += chunk_cost
-        findings = []
-        unscored = []
-        for index, item in enumerate(found):
+    items = units(text, line_ranges=line_ranges)
+    started = time.monotonic()
+    checked = len(items)
+    cost = 0.0
+    scored = 0
+    findings = []
+    notes: list[str] = []
+
+    if items:
+        answers, cost, errors = score_items(items, parsed.model, key, timeout=60)
+        if errors:
+            notes.append(f"model pass failed ({errors[0]})")
+        missing = 0
+        for index, item in enumerate(items):
             answer = answers.get(f"g{index}") or {}
             probabilities = answer.get("probabilities") or {}
             score = probabilities.get("problem")
             if isinstance(score, bool) or not isinstance(score, (int, float)) or not 0 <= score <= 1:
-                unscored.append(item)
+                missing += 1
                 continue
+            scored += 1
             if score < DEFAULT_THRESHOLD:
                 continue
             family = (answers.get(f"f{index}") or {}).get("choice") or "none"
             if family not in FIXES:
-                family = _family_of(item["matched"][0])
-            prior = max((PRIORS.get(name, 0.5) for name in item["matched"]), default=0.5)
-            findings.append({**item, "problem": family, "confidence": score, "scored": True, "rank": score * prior})
-        findings.sort(key=lambda f: -f["rank"])
-        if unscored and not notes:
-            notes.append("model response omitted candidate scores; phrase pass for unscored sentences")
-        for item in unscored:
-            findings.append({**item, "problem": _family_of(item["matched"][0]), "confidence": 0.0, "scored": False})
-    else:
-        if not parsed.no_model and not key:
-            notes.append("AI_GATEWAY_API_KEY is unset; phrase pass only")
-        findings = [
-            {**item, "problem": _family_of(item["matched"][0]), "confidence": 0.0, "scored": False}
-            for item in found
-        ]
+                continue
+            findings.append({**item, "problem": family, "confidence": score})
+        findings.sort(key=lambda f: (-f["confidence"], f["line"], f["offset"]))
+        if missing and not errors:
+            notes.append(f"model response omitted scores for {missing} sentence(s)")
 
     elapsed_ms = int((time.monotonic() - started) * 1000)
     for note in notes:
         print(f"voicecheck: {note}", file=sys.stderr)
 
-    if parsed.quiet:
-        return 1 if findings else 0
-    report(
-        findings,
-        as_json=parsed.json,
-        elapsed_ms=elapsed_ms,
-        cost=cost,
-        checked=checked,
-        model=parsed.model,
-        line_ranges=line_ranges,
-    )
-    if not parsed.json and findings:
-        scope = f" (lines {format_line_ranges(line_ranges)})" if line_ranges else ""
-        print(f"  in {source}{scope}")
+    incomplete = scored < checked
+    if not parsed.quiet:
+        report(
+            findings,
+            as_json=parsed.json,
+            elapsed_ms=elapsed_ms,
+            cost=cost,
+            checked=checked,
+            scored=scored,
+            model=parsed.model,
+            line_ranges=line_ranges,
+        )
+        if not parsed.json and findings:
+            scope = f" (lines {format_line_ranges(line_ranges)})" if line_ranges else ""
+            print(f"  in {source}{scope}")
+    if incomplete:
+        return 2
     return 1 if findings else 0
-
-
-def _family_of(name: str) -> str:
-    for pattern_name, family, _ in PATTERNS:
-        if pattern_name == name:
-            return family
-    return "shape"
 
 
 if __name__ == "__main__":

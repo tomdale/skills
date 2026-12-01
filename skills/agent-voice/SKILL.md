@@ -283,10 +283,10 @@ in several passes than in one rewrite.
    or external artifact (document, Notion page, Google Doc, README, proposal,
    design doc, review write-up, PR description, commit message, or skill or
    instruction text), or pipe text to `voicecheck -`. Replies written inside a
-   session need no check. With `AI_GATEWAY_API_KEY`, `voicecheck` selects
-   candidate sentences with its phrase pass, scores every candidate with a
-   decision model, and prints all findings above the threshold; without a key
-   or with `--no-model`, it prints phrase matches unscored. Use `--lines RANGE`
+   session need no check. `voicecheck` sends every sentence with its Markdown
+   context to a decision model and prints every classified finding at or above
+   its threshold, ranked by confidence; it requires `AI_GATEWAY_API_KEY` and
+   exits 2 when the key is missing or scoring is incomplete. Use `--lines RANGE`
    (for example `--lines 120-160` or `--lines 40-`) to check an edited section
    of a long file while preserving surrounding Markdown context, `--json` for
    machine-readable output, and `--help` for all options. Expect false alarms
@@ -302,9 +302,9 @@ in several passes than in one rewrite.
 4. The sentence that explains a rule pays the most in a document, and the
    statements below apply to every sentence whether or not a checker flags it.
 
-The standard's phrase list includes `rather than`, `instead of`, `X, not Y`,
-`carry`, unusual `name` verbs, a component `owns`, `stay`, `remain`, `retain`,
-`gate`, `gated`, `survives`, draft bylines, middle dots, `says so`, passive
-constructions, `reads as`, `gains`, `actually`, `evidence`,
-`observed`, `finding`, `inferred`, `certainty`, `honest`, `candid`, `frank`,
-`transparent`, and count lead-ins that end in a colon ("Two things:").
+The words and shapes this standard flags include `rather than`, `instead of`,
+`X, not Y`, `carry`, unusual `name` verbs, a component `owns`, `stay`, `remain`,
+`retain`, `gate`, `gated`, `survives`, draft bylines, middle dots, `says so`,
+passive constructions, `reads as`, `gains`, `actually`, `evidence`, `observed`,
+`finding`, `inferred`, `certainty`, `honest`, `candid`, `frank`, `transparent`,
+and count lead-ins that end in a colon ("Two things:").

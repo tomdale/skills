@@ -54,3 +54,17 @@
 {"sentence": "Several points on the rollout:", "flag": 1, "why": "count of unnamed items"}
 {"sentence": "Three tests fail:", "flag": 0, "why": "count is the fact"}
 {"sentence": "Two builds were skipped:", "flag": 0, "why": "count is the fact"}
+{"sentence": "Every retry in this client is a guess at what the server meant.", "flag": 1, "why": "verdict opener, no phrase"}
+{"sentence": "The empty report hides the work the command skipped.", "flag": 1, "why": "verdict opener, no phrase"}
+{"sentence": "A cache that never fills is the real cost of the new loader.", "flag": 1, "why": "verdict opener, no phrase"}
+{"sentence": "This release is the moment the parser stops guessing.", "flag": 1, "why": "verdict opener, no phrase"}
+{"sentence": "The command printed 3 findings and scored all 41 sentences.", "flag": 0, "why": "states what it did"}
+{"sentence": "The retry loop waits two seconds and then sends the order again.", "flag": 0, "why": "states what it does"}
+{"sentence": "Nothing described here is built yet.", "flag": 1, "why": "restated proposal status", "context": "Heading: RFC: Queue migration\nParagraph: This RFC proposes a queue migration. Nothing described here is built yet."}
+{"sentence": "Every flag and field below is a proposal.", "flag": 1, "why": "restated proposal status", "context": "Heading: RFC: Queue migration\nParagraph: This RFC proposes a queue migration. Every flag and field below is a proposal."}
+{"sentence": "Statements about the runner describe main in November 2026.", "flag": 1, "why": "unpinned branch and month"}
+{"sentence": "Open questions close the document.", "flag": 1, "why": "page-tour closer"}
+{"sentence": "This RFC proposes a queue migration.", "flag": 0, "why": "states the document job"}
+{"sentence": "Operators need Setup and Scheduling; contributors also read Internals.", "flag": 0, "why": "audience reading route"}
+{"sentence": "This guide covers v2.3.", "flag": 0, "why": "checkable version"}
+{"sentence": "Phase 1 shipped in March.", "flag": 0, "why": "status fact label lacks"}
