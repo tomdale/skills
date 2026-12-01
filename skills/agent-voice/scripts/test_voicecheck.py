@@ -246,12 +246,16 @@ class CorpusTests(unittest.TestCase):
             by_file: dict[str, int] = {}
             block_kinds = set()
             for row in rows:
-                self.assertTrue(row["source"].startswith("https://github.com/"), row["source"])
-                self.assertIn("#L", row["source"])
+                src = row["source"]
+                self.assertTrue(src.startswith("https://github.com/"), src)
+                if "/blob/" in src:
+                    self.assertIn("#L", src)
+                else:
+                    self.assertRegex(src, r"^https://github\.com/[^/]+/[^/]+/(?:pull|issues)/\d+$")
                 self.assertIn(row["category"], valid_categories)
                 self.assertEqual(row["category"] == "none", row["label"] == 0)
                 self.assertNotRegex(json.dumps(row), r"\b(?:thr_|sess_)[A-Za-z0-9_-]{6,}")
-                base = row["source"].split("#")[0]
+                base = src.split("#")[0]
                 by_file[base] = by_file.get(base, 0) + 1
                 block_kinds.add(row.get("blockKind"))
             self.assertLessEqual(max(by_file.values()), 8, f"{name} exceeded 8 rows/file")
@@ -399,13 +403,13 @@ class GatewayTests(unittest.TestCase):
         self.assertIn("AI_GATEWAY_API_KEY", err.getvalue())
 
     def test_no_keyword_opener_reaches_model_and_reports_classified_finding(self):
-        text = "Every retry in this client is a guess at what the server meant.\n\nThe loop waits two seconds.\n"
+        text = "A control shows only while active, and a hidden control keeps its value.\n\nThe loop waits two seconds.\n"
 
         def answer(items, model, key, timeout):
             self.assertEqual(len(items), 2)
             return {
                 "g0": {"probabilities": {"problem": 0.92}},
-                "f0": {"choice": "verdict"},
+                "f0": {"choice": "cadence"},
                 "g1": {"probabilities": {"problem": 0.12}},
                 "f1": {"choice": "none"},
             }, 0.001
@@ -421,10 +425,10 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual(len(output["items"]), 1)
         self.assertEqual(output["items"][0]["file"], "<stdin>")
         self.assertEqual(output["items"][0]["line"], 1)
-        self.assertEqual(output["items"][0]["category"], "verdict")
+        self.assertEqual(output["items"][0]["category"], "cadence")
         self.assertEqual(output["items"][0]["confidence"], 0.92)
-        self.assertEqual(output["items"][0]["hint"], vc.FIXES["verdict"])
-        self.assertEqual(output["items"][0]["sentence"], "Every retry in this client is a guess at what the server meant.")
+        self.assertEqual(output["items"][0]["hint"], vc.FIXES["cadence"])
+        self.assertEqual(output["items"][0]["sentence"], "A control shows only while active, and a hidden control keeps its value.")
         self.assertIn("model", output["meta"])
         self.assertIn("elapsedMs", output["meta"])
         self.assertIn("costUsd", output["meta"])

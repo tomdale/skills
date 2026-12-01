@@ -12,13 +12,10 @@ Problem categories, from the `agent-voice` skill:
   missing-actor  actorless passive voice, data moving without a named sender, or 'says so'
   state-verb     stays, remains, or retains in place of component behavior
   ownership      software component said to own a task or resource
-  intent         deliberateness or design intent ascribed to visual appearance
-  writer         writer certainty, candor, field-study framing, performed doubt, or impression words
-  contrast       preemptive contrast (rather than, instead of, X not Y) or formulaic negative join
-  verdict        colon verdict lead-in, metaphor opener, rhetorical question, or bold-fragment heading
-  furniture      layout narration, unrequested draft metadata, unpinned dates, or middle-dot chains
-  emphasis       unearned uniqueness, importance openers, or empty count lead-ins
+  writer         writer framing, candor, field-study words, impression words, importance openers, or intent on appearance
+  furniture      section layout tours, unrequested draft metadata, unpinned dates, prose middle dots, or empty count lead-ins
   minimizer      minimizing padding (just, simply, merely, nothing but, gets no X at all)
+  cadence        clipped singular rule-book phrasing instead of natural spoken prose
 
 Exit codes: 0 clean (every sentence scored), 1 flagged, 2 error or incomplete scoring.
 """
@@ -38,7 +35,7 @@ import urllib.request
 
 EVALUATE_URL = "https://ai-gateway.vercel.sh/v1/evaluate"
 DEFAULT_MODEL = "openai/gpt-6-luna-decisions"
-DEFAULT_THRESHOLD = 0.6
+DEFAULT_THRESHOLD = 0.65
 BATCH_SIZE = 24
 MAX_WORKERS = 4
 SAFETY_IDENTIFIER_ENV = "VOICECHECK_SAFETY_IDENTIFIER"
@@ -81,7 +78,7 @@ DEVICES = (
     "Clean exceptions: passive that names its actor ('output is trimmed by the formatter'), passive whose actor is the reader or user "
     "('once the config is saved', 'when the option is passed', 'unless a token is set'), run-result counts ('twelve passed and two were skipped'), "
     "static attributes or states ('the parameter is required', 'only port 443 is open', 'each entry is keyed to its hash'), "
-    "established protocol terms ('the socket times out', 'the packet is dropped'), imperative 'say so', and sentences naming the program that sends data.\n"
+    "established protocol terms ('the socket times out', 'the packet is dropped'), imperative 'say so', and sentences naming the program doing the work.\n"
     "state-verb: says a component, record, or value 'stays', 'remains', or 'retains' something where the reader needs what it does "
     "('the daemon stays on localhost', 'the sandbox remains separate', 'the store retains stale keys', 'the mutex remains locked'). "
     "An accurate technical note worded this way is still a violation. "
@@ -93,45 +90,31 @@ DEVICES = (
     "('the daemon owns cleanup', 'each service owns its schema'). "
     "Clean exceptions: possessive 'its own X' or 'the host's own X', '-owned' classifiers ('a user-owned directory', 'workspace ownership'), "
     "and instructions or roles handing a person or agent a task ('own the migration plan', 'the maintainer owns releases').\n"
-    "intent: ascribes deliberateness or design intent ('deliberately', 'by design', 'on purpose') to visual appearance or layout "
-    "instead of stating concrete properties ('it is deliberately softer than the sidebar', 'the margin stops on purpose'). "
-    "Clean exception: 'deliberately' or 'by design' explaining a real engineering or product decision with a clear owner.\n"
-    "writer: puts the writer's certainty, candor, field-study taxonomy, doubt, or impression ahead of the fact: "
+    "writer: puts the writer's certainty, candor, field-study taxonomy, doubt, impression, importance opener, or ascribed design intent ahead of the fact: "
     "'evidence', 'finding', 'observation', 'observed' (including 'Observed:' labels), 'inferred', 'proved', 'certainty', 'corroborate' in prose "
     "(even when an output file is named evidence.json); "
     "'honest', 'candid', 'frank', 'transparent' certifying the writer's good faith ('four honest caveats'); "
     "performed doubt ('somewhere in the stack, and I cannot yet pinpoint the line'); "
-    "or impression words ('actually', 'feels', 'genuinely') standing in for a measurement. "
-    "Clean exceptions: 'honest' for someone else's account, technical 'transparent' (invisible/passthrough), plain statements of what is unknown with a next step, "
-    "and 'actually' contrasting literal user input with abstract labels.\n"
-    "contrast: preempts an objection nobody raised when describing behavior or appearance with 'rather than', 'instead of', or 'X, not Y' "
-    "('a badge rather than a tooltip', 'the pane draws cards instead of rows', 'the sidebar shows icons, not text'), "
-    "or joins an affirmative and a negative in a set formula ('not X but Y', or a semicolon attaching an unrelated negative). "
-    "Clean exceptions: imperative instructions or engineering rules telling a reader or agent what to do instead of a common mistake "
-    "('delete dead code rather than leaving shims', 'group related changes, not file by file'), "
-    "a real scope, safety, or security disclaimer clarifying that a UI control or prompt rule does not enforce permissions "
-    "('lint rules guide style, not access control'), "
-    "a routing rule distinguishing two tools or sources, or a contrast reporting two measured behaviors.\n"
-    "verdict: announces a verdict before a colon ('the invariant holds: ten suites pass'), "
-    "opens with a metaphor or dramatic verdict instead of naming what happened ('every fallback is a bet against the network', 'this patch is the day the queue stops guessing'), "
-    "asks a rhetorical question that the surrounding paragraph immediately answers ('Does caching help? Yes, ...'), "
-    "or opens a paragraph with a bold noun-phrase fragment ending in a period (when context includes 'Lead-in: bold' and the sentence has no main verb, e.g. 'The central question.'). "
-    "Clean exceptions: a complete sentence in bold, a genuine question for the reader, or a plain colon introducing concrete facts or commands.\n"
+    "impression words ('actually', 'feels', 'genuinely') standing in for a measurement; "
+    "importance openers ('It's worth noting', 'Importantly,', 'Crucially,'); "
+    "or 'deliberately', 'by design', or 'on purpose' ascribed to visual appearance ('it is deliberately softer than the sidebar', 'the margin stops on purpose'). "
+    "Clean exceptions: 'honest' for someone else's account, technical 'transparent' (invisible/passthrough), "
+    "'deliberately' or 'by design' explaining an engineering decision with a named owner, "
+    "plain statements of what is unknown with a next step, and 'actually' contrasting literal user input with abstract labels.\n"
     "furniture: narrates layout the page or headings already show (section-level tours like 'this section describes', 'this section walks through', 'this page shows', 'the index closes the manual', 'caveats are listed below'), "
     "adds unrequested draft metadata ('Status: early draft'), states when facts were true without pinning a checkable release, export, or commit ('reflects main in April'), "
     "repeats that a document already labeled a plan, proposal, draft, or RFC is unbuilt or proposed ('nothing below is implemented yet' under an RFC heading), "
-    "or joins prose items with middle dots ('Auth · Billing · Search'; a literal quoted UI label like '\"Jobs · 2 active\"' or a math dot like '0.5·x' is clean). "
-    "Clean exceptions: stating the whole document's job ('this document specifies the wire protocol', 'this README is a user guide'), routing audiences to sections ('operators read Deploy'), "
-    "pinning a checkable release or commit ('covers v3.1'), status facts the title lacks ('Stage 1 launched in May'), tracking-item status entries, math dots, and quoted UI button labels.\n"
-    "emphasis: asserts unearned uniqueness, UI exclusivity ('this is the only panel with colour' instead of describing the panel), or rhetorical superlatives without numbers ('the single biggest win', 'the most important part', 'the whole point'), "
-    "uses rhetorical 'always', 'never', or 'ever' for opinions or persuasion ('clean code always sells itself'), "
-    "opens with an importance announcement ('It's worth noting', 'Importantly', 'Crucially', 'At a high level', 'In essence', 'Fundamentally'), "
-    "uses ceremony connectors ('which is why'), "
+    "joins prose items with middle dots ('Auth · Billing · Search'; a literal quoted UI label like '\"Jobs · 2 active\"' or a math dot like '0.5·x' is clean), "
     "or opens a list with a colon count or vague quantifier before unnamed container words ('Two things to check:', 'A few notes:', 'Several points:'). "
-    "Clean exceptions: factual technical bounds, inventory limits, behavioral guarantees, and invariants ('only runs in CI', 'always writes UTF-8', 'never deletes tracked files', "
-    "'never clears a saved value', 'the only admin endpoint is /health'), and counts of named facts ('Four checks failed:', 'Two jobs timed out:').\n"
+    "Clean exceptions: stating the whole document's job ('this document specifies the wire protocol', 'this README is a user guide'), routing audiences to sections ('operators read Deploy'), "
+    "pinning a checkable release or commit ('covers v3.1'), status facts the title lacks ('Stage 1 launched in May'), tracking-item status entries, math dots, quoted UI button labels, "
+    "and counts of named facts ('Four checks failed:', 'Two jobs timed out:').\n"
     "minimizer: shrinks what it describes with padding words ('just', 'simply', 'merely', 'nothing but', 'and nothing else', 'little more than', 'gets no X at all, only Y'). "
-    "Clean exceptions: temporal 'just' ('just merged'), factual 'only' bounds, or 'not at all' answering a binary question."
+    "Clean exceptions: temporal 'just' ('just merged'), factual 'only' bounds, or 'not at all' answering a binary question.\n"
+    "cadence: uses clipped, aphoristic 'rule-book' prose in a full sentence — singular generic subjects paired with stiff intransitive verbs or parallel singular clause restarts "
+    "('an item shows only while active, and an inactive item keeps its state', 'a row prints blue, and a disabled row prints dim') "
+    "instead of how an engineer explains behavior aloud (plural subjects, idiomatic verbs like 'appear' or 'show up', and natural connectors like 'if', 'when', or 'but'). "
+    "Clean exceptions: short table cells, list fragments, CLI instructions, and concise technical facts that sound natural aloud ('a timeout exits non-zero', 'the parser reads UTF-8 from stdin')."
 )
 
 # The run-result count example appears twice on purpose so the decision model
@@ -139,19 +122,16 @@ DEVICES = (
 DECISION = (
     "The vocabulary in these examples never decides a case by itself. Apply each category's rule and clean "
     "exceptions directly. Being an accurate technical statement is no defence when the sentence uses a flagged "
-    "wording defect outside its clean exceptions — including actorless passives, data moving without a named "
-    "program, stays/remains/retains in place of behavior, software ownership, descriptive preemptive contrasts "
-    "('shows A rather than B', 'uses X, not Y' for appearance), section-level tours ('this section describes'), "
-    "rhetorical questions answered in the same paragraph, importance openers, ceremony connectors ('which is why'), "
-    "or AI tics ('gated', 'gains', 'carries', non-literal 'names', 'leverages'). "
+    "wording defect outside its clean exceptions — including actorless passives, data or output moving without a named "
+    "program ('leaves', 'travels', 'goes to'), stays/remains/retains in place of behavior, software ownership, "
+    "section-level tours, restated proposal status in a labeled RFC/plan, importance openers, empty count lead-ins, "
+    "AI tics ('gated', 'gains', 'carries', non-literal 'names', 'leverages'), "
+    "minimizing padding ('simply', 'merely', 'and nothing else'), or clipped singular rule-book cadence. "
     "A sentence is CLEAN when it avoids those defects or falls inside a stated clean exception: "
     "a run-result count ('twelve passed and two were skipped'), a passive with a named actor ('by the formatter') "
     "or reader/user actor, a static attribute ('is required', 'is open', 'is indexed by', 'is keyed to'), "
-    "a design decision with a named owner using 'deliberately', "
-    "plain 'keeps', a list-membership rule where items stay in a queue until moved, an imperative rule telling a "
-    "reader what to do instead of a mistake, a factual technical bound or invariant using 'only'/'always'/'never' "
-    "(provided it does not make data move without a named program), "
-    "a real scope/safety boundary, a measured difference, or a whole-document job statement."
+    "a design decision with a named owner using 'deliberately', plain 'keeps', a list-membership rule where items "
+    "stay in a queue until moved, noun 'gains in throughput', a whole-document job statement, or a contrast."
 )
 
 STRICT = "Flag the target when the wording itself is the defect. " + DECISION
@@ -161,28 +141,22 @@ FIXES = {
     "missing-actor": "name the program, check, or person performing the step",
     "state-verb": "describe what the component does instead of a static state",
     "ownership": "say what the component runs or manages instead of owns",
-    "intent": "describe concrete visual properties instead of intent",
-    "writer": "drop writer framing and state the fact directly",
-    "contrast": "state what it does; give a real difference its own sentence",
-    "verdict": "open with the fact instead of a verdict, metaphor, or heading fragment",
-    "furniture": "cut document narration, unrequested status metadata, or middle dots",
-    "emphasis": "drop unearned emphasis or name the items you are counting",
+    "writer": "drop writer framing, importance openers, or ascribed intent and state concrete facts",
+    "furniture": "cut layout narration, unrequested status metadata, middle dots, or empty count lead-ins",
     "minimizer": "cut minimizing words and describe what is there",
+    "cadence": "rewrite in natural spoken prose with plural subjects and everyday connectors",
 }
 
 CRITERIA = {
-    "ai-tic": "overused LLM phrasing: gate/gated for a condition, gains for a change, non-literal 'carries' for data, non-literal 'names' as a verb for fields/labels/badges, X becomes Y rendering, reads/reviews as, leverages/utilises, or survives for a holding fact",
+    "ai-tic": "overused LLM phrasing: gate/gated for a condition, a component that gains what a change added (not 'gains in throughput' or a person gaining access), non-literal 'carries' for data, non-literal 'names' as a verb for fields/labels/badges, X becomes Y rendering, reads/reviews as, leverages/utilises, or survives for a holding fact",
     "missing-actor": "actorless passive voice (including clunky 'No X is Y'), data/keys/output moving without a named sender or writer ('leaves the host', 'travels', 'goes to a directory'), or a subject followed by 'says so'",
     "state-verb": "a component, record, or value said to stay, remain, or retain something instead of describing what it does",
     "ownership": "a software component said to own a task, state, or resource",
-    "intent": "deliberately, by design, or on purpose ascribed to visual appearance instead of concrete properties",
-    "writer": "writer certainty, candor, field-study words (evidence, observed, finding, inferred, proved, certainty, corroborate), performed doubt, or impression words (actually, feels, genuinely)",
-    "contrast": "preemptive contrast (rather than, instead of, X not Y without a needed scope/safety boundary) or formulaic affirmative/negative join",
-    "verdict": "verdict before a colon, metaphor/verdict opener, rhetorical question answered in the paragraph, or bold noun-phrase fragment ending in a period",
-    "furniture": "layout narration or page tours, unrequested draft metadata, unpinned branch/month framing, restated proposal status in a labeled RFC/plan, or unquoted prose middle-dot chains (not quoted UI button labels)",
-    "emphasis": "unearned uniqueness/superlatives, emphatic always/never, importance openers (worth noting, importantly, crucially, fundamentally), ceremony connectors (which is why), or empty count lead-ins (Two things:)",
+    "writer": "writer certainty, candor, field-study words (evidence, observed, finding, inferred, proved, certainty, corroborate), performed doubt, impression words (actually, feels, genuinely — not literal user phrasing), importance openers (worth noting, importantly, crucially), or deliberately/on purpose ascribed to visual appearance",
+    "furniture": "section-level layout tours, unrequested draft metadata, unpinned branch/month framing, restated proposal status in a labeled RFC/plan, unquoted prose middle-dot chains (not quoted UI button labels), or empty count lead-ins (Two things:, A few notes:)",
     "minimizer": "minimizing padding (just, simply, merely, nothing but, and nothing else, little more than, gets no X at all)",
-    "none": "none of these; the sentence states a fact, instruction, constraint, or static attribute plainly, even when it uses one of the example words in a clean exception",
+    "cadence": "clipped singular rule-book prose in a full sentence: stiff intransitive verbs ('shows only while', 'prints blue') or parallel singular clause restarts (not terse table cells or list fragments)",
+    "none": "none of these; the sentence states a fact, instruction, constraint, contrast, or static attribute plainly, even when it uses one of the example words in a clean exception",
 }
 
 FENCE_OPEN = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")

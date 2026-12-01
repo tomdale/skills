@@ -107,27 +107,27 @@ voicecheck --model openai/gpt-6-luna-decisions draft.md
 Sample output:
 
 ```text
-docs/design.md:1  intent  0.99
-  It is deliberately quieter than the card.
-  describe concrete visual properties instead of intent
-
-docs/design.md:5  ai-tic  0.99
+docs/design.md:3  ai-tic  1.00
   The launch is gated on approval.
   replace overused phrasing with a plain verb or named condition
 
-docs/design.md:3  contrast  0.98
-  A stage nobody has reached yet says Not started rather than Blocked.
-  state what it does; give a real difference its own sentence
+docs/design.md:1  writer  0.99
+  It is deliberately quieter than the card.
+  drop writer framing, importance openers, or ascribed intent and state concrete facts
 
-3 flagged (3 sentences, 350ms, $0.0005)
+docs/design.md:5  cadence  0.82
+  A control shows only while it affects the active mode, and a hidden control keeps its value.
+  rewrite in natural spoken prose with plural subjects and everyday connectors
+
+3 flagged (3 sentences, 574ms, $0.0004)
 ```
 
 `voicecheck` sorts results from highest to lowest model probability by default (`--sort line` switches to file/line order) and points each line number at the start of its Markdown block (or the exact row for a table cell). On a TTY without `NO_COLOR`, it adds subtle ANSI styling; when piped, it prints plain text.
 
 | Exit code | Meaning |
 | --- | --- |
-| `0` | Scored every sentence in range; none hit `0.6` with a named category. |
-| `1` | One or more sentences hit `0.6` with a named category. |
+| `0` | Scored every sentence in range; none hit `0.65` with a named category. |
+| `1` | One or more sentences hit `0.65` with a named category. |
 | `2` | Bad flags or line range, unreadable input, missing `AI_GATEWAY_API_KEY`, or incomplete scoring. |
 
 ### The two-step pass
@@ -137,9 +137,9 @@ docs/design.md:3  contrast  0.98
 
 ## Under the hood
 
-### Eleven diagnostic categories
+### Eight diagnostic categories
 
-`SKILL.md` organizes the standard around five writing principles; `voicecheck` classifies flagged sentences into eleven specific categories so each hint matches the sentence:
+`SKILL.md` covers the full writing standard (including contrast discipline, verdict openers, and rhetorical emphasis during drafting); `voicecheck` classifies flagged sentences into the eight highest-precision automated categories so each hint matches the sentence:
 
 | Category | What it catches | Telltale phrasing |
 | --- | --- | --- |
@@ -147,13 +147,10 @@ docs/design.md:3  contrast  0.98
 | `missing-actor` | Actorless passives, data moving without a named sender, `says so` | `No vendor code is bundled.` / `Output goes to out/.` |
 | `state-verb` | `stays`, `remains`, or `retains` in place of component behavior | `The core stays on loopback.` |
 | `ownership` | Software component said to `own` a task or resource | `The plugin owns deletion.` |
-| `intent` | `deliberately` or `on purpose` attached to visual appearance | `It is deliberately quieter than the card.` |
-| `writer` | Writer certainty, candor, field-study words, performed doubt, impression words | `Observed:` / `Three honest caveats…` |
-| `contrast` | Preemptive contrasts and formulaic negative joins | `Not started rather than Blocked.` |
-| `verdict` | Colon verdicts, metaphor openers, answered rhetorical questions, bold-fragment headings | `The result holds: five tests passed.` / `**The one question.**` |
-| `furniture` | Layout tours, unrequested draft metadata, unpinned dates, prose middle dots | `This section describes…` / `Status: draft · 2026-11-09` |
-| `emphasis` | Unearned uniqueness, importance openers, ceremony connectors, empty count lead-ins | `Importantly,…` / `Two things:` |
+| `writer` | Writer certainty, candor, field-study words, impression words, importance openers, or intent ascribed to appearance | `Observed:` / `Importantly,…` / `It is deliberately quieter than the card.` |
+| `furniture` | Layout tours, unrequested draft metadata, unpinned dates, prose middle dots, empty count lead-ins | `This section describes…` / `Status: draft · 2026-11-09` / `Two things:` |
 | `minimizer` | Minimizing padding | `A row gets no outline at all, only a little padding.` |
+| `cadence` | Clipped singular rule-book phrasing in place of natural spoken prose | `A control shows only while active, and a hidden control keeps its value.` |
 
 ### Full-sentence scoring with Markdown context
 
@@ -161,20 +158,20 @@ docs/design.md:3  contrast  0.98
 
 The parser splits Markdown into headings, paragraphs, list items, and individual table cells while skipping CommonMark fenced code blocks and table separator rows. Every sentence reaches the model alongside bounded context—its heading, list introduction, previous paragraph, bold lead-in marker, and current paragraph, or its heading, table headers, and row for a table cell—in batches of up to 24 sentences across up to 4 concurrent requests. Passing `--lines RANGE` parses the full file first to preserve that surrounding context while scoring only your edit.
 
-`voicecheck` prints a sentence when its problem probability reaches at least `0.6` and the model assigns one of the eleven categories, and drops unclassified results.
+`voicecheck` prints a sentence when its problem probability reaches at least `0.65` and the model assigns one of the eight categories, and drops unclassified results.
 
 ## Evals
 
 Three public JSONL datasets under [`scripts/evals/`](scripts/evals/README.md) measure `voicecheck` with zero verbatim overlap against its prompt:
 
-| Suite | Size | Scope | Score at `0.6` |
+| Suite | Size | Scope | Score at `0.65` |
 | --- | ---: | --- | --- |
-| `fixtures.jsonl` (`voicecheck --selftest`) | 115 | All 11 categories, hard negatives, headings, table cells | `62/62` recall, `0/53` clean false positives |
-| `corpus.jsonl` (`scripts/evals/run.py`) | 687 | 12 personal + 7 external OSS repos, max 8 rows/file | `0.74` F1 (`0.66` prec, `0.83` rec, `0.90` acc) |
-| `heldout.jsonl` (`scripts/evals/run.py --heldout`) | 69 | Frozen, file-disjoint split (70% external OSS across 8 repos) | `0.88` F1 (`0.95` prec, `0.83` rec, `0.93` acc) |
+| `fixtures.jsonl` (`voicecheck --selftest`) | 106 | All 8 categories, hard negatives, headings, table cells | `51/51` recall, `0/55` clean false positives |
+| `corpus.jsonl` (`scripts/evals/run.py`) | 738 | 12 personal, 7 major OSS, and 8 community BB/Pi repos (READMEs, PRs, issues), max 8 rows/file | `0.73` F1 (`0.69` prec, `0.78` rec, `0.91` acc) |
+| `heldout.jsonl` (`scripts/evals/run.py --heldout`) | 119 | Frozen, repo/file-disjoint split (8 major OSS + 8 community BB/Pi repos: READMEs, PRs, issues) | `0.68` F1 (`0.73` prec, `0.63` rec, `0.85` acc; `0.77` F1 at `0.60`) |
 
 ```sh
 scripts/voicecheck --selftest
 scripts/evals/run.py
-scripts/evals/run.py --heldout --threshold 0.6
+scripts/evals/run.py --heldout --threshold 0.65
 ```

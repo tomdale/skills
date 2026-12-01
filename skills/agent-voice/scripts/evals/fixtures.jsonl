@@ -47,8 +47,8 @@
 {"sentence": "Each microservice writes to its own log directory.", "flag": 0, "category": "none", "why": "possessive its own"}
 {"sentence": "The only team-owned endpoint is /internal/health.", "flag": 0, "category": "none", "why": "-owned classifier and factual bound"}
 {"sentence": "The on-call engineer owns incident triage.", "flag": 0, "category": "none", "why": "person owns task"}
-{"sentence": "The footer is deliberately fainter than the navigation bar.", "flag": 1, "category": "intent", "why": "deliberately on appearance"}
-{"sentence": "This spacer stops short on purpose so the border looks light.", "flag": 1, "category": "intent", "why": "on purpose on appearance"}
+{"sentence": "The footer is deliberately fainter than the navigation bar.", "flag": 1, "category": "writer", "why": "deliberately on appearance"}
+{"sentence": "This spacer stops short on purpose so the border looks light.", "flag": 1, "category": "writer", "why": "on purpose on appearance"}
 {"sentence": "The team deliberately leaves branch cleanup to the user after merge.", "flag": 0, "category": "none", "why": "engineering decision with named owner"}
 {"sentence": "Observed: Node 22.4, macOS 15.1.", "flag": 1, "category": "writer", "why": "Observed framing"}
 {"sentence": "Finding: the poller skips every second page (inferred from logs).", "flag": 1, "category": "writer", "why": "finding and inferred taxonomy"}
@@ -63,18 +63,9 @@
 {"sentence": "The retry loop actually handles empty responses.", "flag": 1, "category": "writer", "why": "impression word actually"}
 {"sentence": "This refactor genuinely simplifies the parser.", "flag": 1, "category": "writer", "why": "impression word genuinely"}
 {"sentence": "List trigger phrases users would actually type in chat.", "flag": 0, "category": "none", "why": "actually contrasting real user input"}
-{"sentence": "An unstarted step shows Pending rather than Failed.", "flag": 1, "category": "contrast", "why": "preemptive rather than"}
-{"sentence": "The wizard prints checkboxes instead of radio buttons.", "flag": 1, "category": "contrast", "why": "preemptive instead of"}
-{"sentence": "The toolbar uses icons, not text menus.", "flag": 1, "category": "contrast", "why": "preemptive X not Y"}
-{"sentence": "The check is not optional but runs on every commit.", "flag": 1, "category": "contrast", "why": "formulaic not X but Y"}
 {"sentence": "The cached path answers in 2ms, the uncached path in 400ms.", "flag": 0, "category": "none", "why": "measured difference"}
 {"sentence": "Collapsed sections are layout controls, not access-control boundaries.", "flag": 0, "category": "none", "why": "safety and scope boundary"}
 {"sentence": "Put shared helpers in ../bin/ instead of copying them into every package.", "flag": 0, "category": "none", "why": "real architectural choice"}
-{"sentence": "The migration holds: all 19 integration tests pass.", "flag": 1, "category": "verdict", "why": "verdict before colon"}
-{"sentence": "Every silent catch block is a time bomb waiting for Friday night.", "flag": 1, "category": "verdict", "why": "metaphor opener"}
-{"sentence": "This update is the milestone where the linker finally grows up.", "flag": 1, "category": "verdict", "why": "verdict opener"}
-{"sentence": "Does the index speed up cold boots?", "flag": 1, "category": "verdict", "why": "rhetorical question answered in paragraph", "context": "Heading: Startup\nParagraph: Does the index speed up cold boots? Yes, cold boots drop from 900ms to 180ms."}
-{"sentence": "The real bottleneck.", "flag": 1, "category": "verdict", "why": "bold noun-phrase fragment", "context": "Lead-in: bold\nParagraph: The real bottleneck. Disk flushes block the event loop for 40ms."}
 {"sentence": "Callbacks are function values.", "flag": 0, "category": "none", "why": "complete bold sentence", "context": "Lead-in: bold\nParagraph: Callbacks are function values. They work only inside the same process."}
 {"sentence": "Should we default to gzip or zstd for archive exports?", "flag": 0, "category": "none", "why": "genuine reader question", "context": "Heading: Open questions\nParagraph: Should we default to gzip or zstd for archive exports?"}
 {"sentence": "Install from a local checkout:", "flag": 0, "category": "none", "why": "plain colon intro"}
@@ -90,15 +81,11 @@
 {"sentence": "Phase 2 launched in April.", "flag": 0, "category": "none", "why": "status fact title lacks"}
 {"sentence": "The suite covers unit tests, fuzzing, and benchmarks.", "flag": 0, "category": "none", "why": "plain list"}
 {"sentence": "The header renders a button labeled \"Workers · 3 active\" while jobs run.", "flag": 0, "category": "none", "why": "quoted UI label with middot"}
-{"sentence": "Latency is the single most important thing in the proxy.", "flag": 1, "category": "emphasis", "why": "unearned uniqueness"}
-{"sentence": "The whole point of the rewrite is to keep dependencies small.", "flag": 1, "category": "emphasis", "why": "the whole point"}
-{"sentence": "Good docs always make onboarding effortless.", "flag": 1, "category": "emphasis", "why": "emphatic always"}
-{"sentence": "It's worth noting that the cache expires after ten minutes.", "flag": 1, "category": "emphasis", "why": "importance opener"}
-{"sentence": "Importantly, the schema migration runs before the worker starts.", "flag": 1, "category": "emphasis", "why": "importance opener"}
-{"sentence": "Crucially, the parser trims trailing commas.", "flag": 1, "category": "emphasis", "why": "importance opener"}
-{"sentence": "The buffer flushes on newline, which is why partial lines wait.", "flag": 1, "category": "emphasis", "why": "ceremony connector"}
-{"sentence": "Two things I need from you:", "flag": 1, "category": "emphasis", "why": "count of unnamed items"}
-{"sentence": "A few notes before merging:", "flag": 1, "category": "emphasis", "why": "vague quantifier before unnamed items"}
+{"sentence": "It's worth noting that the cache expires after ten minutes.", "flag": 1, "category": "writer", "why": "importance opener"}
+{"sentence": "Importantly, the schema migration runs before the worker starts.", "flag": 1, "category": "writer", "why": "importance opener"}
+{"sentence": "Crucially, the parser trims trailing commas.", "flag": 1, "category": "writer", "why": "importance opener"}
+{"sentence": "Two things I need from you:", "flag": 1, "category": "furniture", "why": "count of unnamed items"}
+{"sentence": "A few notes before merging:", "flag": 1, "category": "furniture", "why": "vague quantifier before unnamed items"}
 {"sentence": "The webhook only fires on tagged releases.", "flag": 0, "category": "none", "why": "factual bound only"}
 {"sentence": "The exporter always writes UTF-8.", "flag": 0, "category": "none", "why": "factual bound always"}
 {"sentence": "The tool never modifies tracked files.", "flag": 0, "category": "none", "why": "factual bound never"}
@@ -113,3 +100,7 @@
 {"sentence": "Configuration and environment variables", "flag": 0, "category": "none", "why": "plain heading"}
 {"sentence": "The payload carries a session token.", "flag": 1, "category": "ai-tic", "why": "table cell with carries", "context": "Heading: API fields\nTable headers: Field | Description\nTable row: auth | The payload carries a session token."}
 {"sentence": "Returns 429 when the client exceeds 60 requests per minute.", "flag": 0, "category": "none", "why": "plain table cell", "context": "Heading: Status codes\nTable headers: Code | Meaning\nTable row: 429 | Returns 429 when the client exceeds 60 requests per minute."}
+{"sentence": "A control shows only while it affects the active mode, and a hidden control keeps its value.", "flag": 1, "category": "cadence", "why": "clipped singular rule-book phrasing"}
+{"sentence": "A failed check prints red, and a skipped check prints grey beside its duration.", "flag": 1, "category": "cadence", "why": "clipped singular parallel restart"}
+{"sentence": "Controls only appear when they affect the active mode, but keep their previous value when shown again.", "flag": 0, "category": "none", "why": "natural plural spoken phrasing"}
+{"sentence": "Failed checks show up in red, while skipped ones appear in grey next to their duration.", "flag": 0, "category": "none", "why": "natural spoken engineering prose"}
