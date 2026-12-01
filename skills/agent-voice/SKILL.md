@@ -321,13 +321,15 @@ in several passes than in one rewrite.
    or artifact: a document, README, proposal, design doc, review write-up, PR
    description, commit message, skill or instruction text. Pipe text to
    `scripts/voicecheck -` when there is no file. A reply written inside a session
-   needs no check. By default, `voicecheck` searches for known phrases and asks a
-   small decision model about up to 24 candidate sentences. It reports the sentence,
-   the phrase that tripped it, and the problem to fix. Use `--json` for a script,
-   `--top N` for a shorter list, `--no-model` to see the phrases alone, and
-   `--exhaustive` to score every sentence. The phrase pass still runs when
-   `AI_GATEWAY_API_KEY` is unset. Expect false alarms; read ranked results from
-   the top and stop when they stop being useful.
+   needs no check. With `AI_GATEWAY_API_KEY`, `voicecheck` searches for known
+   phrases, scores every candidate sentence with a small decision model, and
+   prints every finding above the threshold with its sentence, matching phrase,
+   and fix; without a key or with `--no-model`, it prints phrase matches
+   unscored. Use `--lines RANGE` (for example `--lines 120-160` or `--lines 40-`)
+   to check part of a file while preserving its surrounding Markdown context,
+   `--json` for a script, `--top N` for a shorter list, and `--help` for all
+   options. Expect false alarms; read ranked results from the top and stop when
+   they stop being useful.
 2. Change a sentence only where the flagged word states nothing. "no frames were
    measured", "the stage has not started" and "this path runs only in tests"
    keep their words. Then read for what no checker sees: whether two sentences

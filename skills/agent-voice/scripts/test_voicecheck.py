@@ -85,6 +85,123 @@ class CandidateTests(unittest.TestCase):
         found, _ = vc.candidates("A courier carries a parcel.")
         self.assertIn("carry", found[0]["matched"])
 
+    def test_table_rows_split_by_row_and_cell_with_headers_and_exact_lines(self):
+        text = (
+            "# Tools\n"
+            "\n"
+            "| Tool | Notes |\n"
+            "| --- | --- |\n"
+            "| WebSearch | The field carries a query. |\n"
+            "| DebugDomain | The core stays on loopback. |\n"
+        )
+        found, examined = vc.candidates(text)
+        # Heading (1) + header (2 cells) + 2 body rows (4 cells) = 7 units; separator skipped.
+        self.assertEqual(examined, 7)
+        self.assertEqual([(f["line"], f["sentence"]) for f in found], [
+            (5, "The field carries a query."),
+            (6, "The core stays on loopback."),
+        ])
+        self.assertIn("Heading: Tools", found[0]["context"])
+        self.assertIn("Table headers: Tool | Notes", found[0]["context"])
+        self.assertIn("Table row: WebSearch | The field carries a query.", found[0]["context"])
+        self.assertNotIn("DebugDomain", found[0]["context"])
+
+    def test_table_cells_preserve_escaped_and_code_pipes(self):
+        text = (
+            "| Command | Note |\n"
+            "| --- | --- |\n"
+            "| `a | b` | Handles foo \\| bar. The field carries a tag. |\n"
+        )
+        found, examined = vc.candidates(text)
+        self.assertEqual(examined, 5)  # Command, Note, `a | b`, Handles foo | bar., The field carries a tag.
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0]["line"], 3)
+        self.assertEqual(found[0]["sentence"], "The field carries a tag.")
+        self.assertIn("Table row: a | b | Handles foo | bar. The field carries a tag.", found[0]["context"])
+
+    def test_table_without_outer_pipes_and_headerless_pipe_rows(self):
+        gfm = "Tool | Notes\n--- | ---\nA | The page says so.\nB | The core stays local.\n"
+        found, _ = vc.candidates(gfm)
+        self.assertEqual([(f["line"], f["sentence"]) for f in found], [
+            (3, "The page says so."),
+            (4, "The core stays local."),
+        ])
+        self.assertIn("Table headers: Tool | Notes", found[0]["context"])
+
+        snippet = "| A | The page says so. |\n| B | The core stays local. |\n"
+        found2, _ = vc.candidates(snippet)
+        self.assertEqual([(f["line"], f["sentence"]) for f in found2], [
+            (1, "The page says so."),
+            (2, "The core stays local."),
+        ])
+        self.assertNotIn("Table headers:", found2[0]["context"])
+
+    def test_prose_with_pipes_stays_a_paragraph(self):
+        text = 'Use `"latest" | "all"` in props.\nThe page says so.\n'
+        found, examined = vc.candidates(text)
+        self.assertEqual(examined, 2)
+        self.assertEqual(found[0]["line"], 1)
+        self.assertIn("Paragraph:", found[0]["context"])
+        self.assertNotIn("Table row:", found[0]["context"])
+
+    def test_table_inside_code_fence_is_skipped(self):
+        text = "```markdown\n| A | B |\n| --- | --- |\n| X | The page says so. |\n```\n"
+        found, examined = vc.candidates(text)
+        self.assertEqual(examined, 0)
+        self.assertEqual(found, [])
+
+    def test_line_ranges_filter_while_keeping_full_context(self):
+        text = (
+            "# Deploy\n"
+            "\n"
+            "First paragraph carries a label.\n"
+            "\n"
+            "```python\n"
+            "# The page says so.\n"
+            "```\n"
+            "\n"
+            "Lead-in:\n"
+            "\n"
+            "- First item stays local.\n"
+            "- Second item\n"
+            "  carries a tag.\n"
+            "\n"
+            "| Tool | Notes |\n"
+            "| --- | --- |\n"
+            "| A | First row stays local. |\n"
+            "| B | Second row carries a tag. |\n"
+        )
+        # Inside fence (line 6) produces no examined sentences.
+        found_fence, examined_fence = vc.candidates(text, line_ranges=[(6, 6)])
+        self.assertEqual((found_fence, examined_fence), ([], 0))
+
+        # Targeting line 13 hits the multi-line list item starting at line 12 and keeps heading + list intro.
+        found_list, examined_list = vc.candidates(text, line_ranges=[(13, 13)])
+        self.assertEqual(examined_list, 1)
+        self.assertEqual(found_list[0]["line"], 12)
+        self.assertIn("Heading: Deploy", found_list[0]["context"])
+        self.assertIn("List introduction: Lead-in:", found_list[0]["context"])
+
+        # Targeting line 18 hits only the second table row and keeps heading + table headers.
+        found_table, examined_table = vc.candidates(text, line_ranges=[(18, 18)])
+        self.assertEqual(examined_table, 2)
+        self.assertEqual([(f["line"], f["sentence"]) for f in found_table], [(18, "Second row carries a tag.")])
+        self.assertIn("Heading: Deploy", found_table[0]["context"])
+        self.assertIn("Table headers: Tool | Notes", found_table[0]["context"])
+
+    def test_parse_line_ranges_formats_and_errors(self):
+        self.assertEqual(vc.parse_line_ranges(["42"]), [(42, 42)])
+        self.assertEqual(vc.parse_line_ranges(["10-20"]), [(10, 20)])
+        self.assertEqual(vc.parse_line_ranges(["10:20"]), [(10, 20)])
+        self.assertEqual(vc.parse_line_ranges(["40-"]), [(40, None)])
+        self.assertEqual(vc.parse_line_ranges(["40:"]), [(40, None)])
+        self.assertEqual(vc.parse_line_ranges([":15"]), [(1, 15)])
+        self.assertEqual(vc.parse_line_ranges(["1-5,10-12", "20-"]), [(1, 5), (10, 12), (20, None)])
+        for bad in ("", "-", ":", "0", "0-5", "10-5", "abc", "1-2-3"):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    vc.parse_line_ranges([bad])
+
 
 class CorpusTests(unittest.TestCase):
     def test_public_corpus_has_provenance_and_no_session_identifiers(self):
@@ -162,7 +279,7 @@ class GatewayTests(unittest.TestCase):
              mock.patch.object(vc, "ask", side_effect=ask), \
              mock.patch.object(vc.sys, "stdin", io.StringIO(text)), \
              contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            result = vc.main(["voicecheck", "--json", "--all", *args])
+            result = vc.main(["voicecheck", "--json", *args])
         return result, json.loads(out.getvalue()), err.getvalue()
 
     def test_request_names_an_end_user(self):
@@ -232,12 +349,109 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual(output["findings"][0]["confidence"], 0)
         self.assertIn("omitted candidate scores", err)
 
-    def test_failed_exhaustive_pass_reports_unscored_sentences(self):
-        result, output, _ = self.run_cli(
-            "The compiler wrote the output.", ["--exhaustive"], urllib.error.URLError("offline")
-        )
+    def test_scores_all_phrase_hits_across_batches(self):
+        text = "\n\n".join(f"Sentence {i} carries a label." for i in range(30))
+        batch_sizes = []
+
+        def answer(items, model, key, timeout):
+            batch_sizes.append(len(items))
+            return {
+                f"g{i}": {"probabilities": {"problem": 0.9}}
+                for i in range(len(items))
+            }, 0.001
+
+        result, output, err = self.run_cli(text, [], answer)
         self.assertEqual(result, 1)
-        self.assertEqual(output["findings"][0]["matched"], ["no phrase"])
+        self.assertEqual(batch_sizes, [24, 6])
+        self.assertEqual(len(output["findings"]), 30)
+        self.assertEqual(err, "")
+
+    def test_text_report_prints_all_findings_by_default_and_top_limits(self):
+        text = "\n\n".join(f"Sentence {i} carries a label." for i in range(12))
+
+        def answer(items, model, key, timeout):
+            return {
+                f"g{i}": {"probabilities": {"problem": 0.9}}
+                for i in range(len(items))
+            }, 0.0
+
+        out_all = io.StringIO()
+        with mock.patch.dict(os.environ, {"AI_GATEWAY_API_KEY": "test-key"}), \
+             mock.patch.object(vc, "ask", side_effect=answer), \
+             mock.patch.object(vc.sys, "stdin", io.StringIO(text)), \
+             contextlib.redirect_stdout(out_all), contextlib.redirect_stderr(io.StringIO()):
+            result = vc.main(["voicecheck"])
+        self.assertEqual(result, 1)
+        self.assertEqual(out_all.getvalue().count("matched: carry"), 12)
+        self.assertNotIn("omitted", out_all.getvalue())
+
+        out_top = io.StringIO()
+        with mock.patch.dict(os.environ, {"AI_GATEWAY_API_KEY": "test-key"}), \
+             mock.patch.object(vc, "ask", side_effect=answer), \
+             mock.patch.object(vc.sys, "stdin", io.StringIO(text)), \
+             contextlib.redirect_stdout(out_top), contextlib.redirect_stderr(io.StringIO()):
+            result = vc.main(["voicecheck", "--top", "5"])
+        self.assertEqual(result, 1)
+        self.assertEqual(out_top.getvalue().count("matched: carry"), 5)
+        self.assertIn("7 more finding(s) omitted (--top 5)", out_top.getvalue())
+
+    def test_text_report_labels_unscored_findings(self):
+        out = io.StringIO()
+        with mock.patch.object(vc.sys, "stdin", io.StringIO("The interface carries a label.\n")), \
+             contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            result = vc.main(["voicecheck", "--no-model"])
+        self.assertEqual(result, 1)
+        self.assertIn("(unscored)", out.getvalue())
+        self.assertNotIn("(0.00)", out.getvalue())
+
+    def test_lines_flag_filters_candidates_and_skips_out_of_range_model_calls(self):
+        text = "The interface carries a label.\n\nClean sentence.\n\nThe page says so.\n"
+        calls = []
+
+        def answer(items, model, key, timeout):
+            calls.append([item["sentence"] for item in items])
+            return {f"g{i}": {"probabilities": {"problem": 0.9}} for i in range(len(items))}, 0.0
+
+        # Range covers only the clean paragraph: model is not called.
+        result, output, _ = self.run_cli(text, ["--lines", "3-3"], answer)
+        self.assertEqual(result, 0)
+        self.assertEqual(calls, [])
+        self.assertEqual(output["checked"], 1)
+        self.assertEqual(output["lines"], "3")
+
+        # Range covers the last line: only that candidate is sent and keeps line 5.
+        result2, output2, _ = self.run_cli(text, ["--lines", "5-"], answer)
+        self.assertEqual(result2, 1)
+        self.assertEqual(calls, [["The page says so."]])
+        self.assertEqual(output2["findings"][0]["line"], 5)
+        self.assertEqual(output2["lines"], "5-")
+
+    def test_lines_rejects_multiple_files_and_invalid_ranges(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = vc.main(["voicecheck", "--lines", "bad", "-"])
+        self.assertEqual(code, 2)
+        self.assertIn("invalid line range", err.getvalue())
+
+        err2 = io.StringIO()
+        with contextlib.redirect_stderr(err2):
+            code2 = vc.main(["voicecheck", "--lines", "1-5", "a.md", "b.md"])
+        self.assertEqual(code2, 2)
+        self.assertIn("one file or stdin", err2.getvalue())
+
+    def test_help_exits_zero_and_unknown_flag_exits_two(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(vc.main(["voicecheck", "--help"]), 0)
+        self.assertIn("--lines RANGE", out.getvalue())
+        self.assertIn("Exit codes:", out.getvalue())
+
+        for flag in ("--bogus", "--all", "--exhaustive", "--max-candidates"):
+            with self.subTest(flag=flag):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    self.assertEqual(vc.main(["voicecheck", flag]), 2)
+                self.assertIn("unrecognized arguments", err.getvalue())
 
 
 if __name__ == "__main__":
