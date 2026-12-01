@@ -282,6 +282,13 @@ pattern to reconsider, even when both claims are true. Keep closely related
 details together; active prose does not mean breaking every clause into a
 separate sentence. Let the hard part of the subject produce the long sentence.
 
+Write concise prose the way an engineer explains a system aloud. Prefer natural
+plural subjects, idiomatic verbs, and everyday connectors ("but", "when", "if")
+over clipped singular rule-book clauses that restart the subject mid-sentence.
+
+- Wrong: `A control shows only while it affects the active mode, and a hidden control keeps its value.`
+- Right: `Controls only appear when they affect the active mode, but keep their previous value when shown again.`
+
 ## In a chat reply
 
 The standard applies to chat replies; skip `voicecheck` for in-session replies
