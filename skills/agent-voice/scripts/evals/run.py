@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
-"""Score voicecheck against public Markdown paragraphs.
+"""Score voicecheck against labeled public Markdown corpora.
 
-The development corpus holds single sentences sampled from public Markdown
-documents and labeled against the current SKILL.md. The sample is random within
-each document kind, so precision and recall do not estimate natural prevalence.
+The development corpus (`corpus.jsonl`) holds single sentences sampled from
+public Markdown documents across personal and external open-source repositories,
+capped at eight rows per file and labeled against `SKILL.md` (with category and
+block-kind tags). `heldout.jsonl` is a frozen, file-disjoint test split reserved
+for final generalization checks.
+
 Every sentence reaches the decision model; a finding requires a score at or
-above the threshold and a named problem family.
+above the threshold and a named problem category. Each row's source URL pins a
+file at a commit and `#L<line>` anchor. The evaluator downloads that file once
+into ~/.cache/voicecheck/corpus-sources and sends the model the exact unit and
+context voicecheck itself would build from it.
 
-Each row's source URL pins a file at a commit. The evaluator downloads that file
-once into ~/.cache/voicecheck/corpus-sources and sends the model the sentences
-and context voicecheck itself would build from it. Rows without a loadable
-source use the context stored in the row.
-
-    ./run.py                   # sweep thresholds, report the best
-    ./run.py --threshold 0.5
+    ./run.py                   # sweep thresholds on dev corpus
+    ./run.py --heldout         # evaluate frozen held-out split
+    ./run.py --threshold 0.6
     ./run.py --json
     ./run.py --stored-context  # use each row's stored context instead
 """
@@ -38,6 +40,7 @@ SWEEP = (0.3, 0.4, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8)
 
 
 RAW = re.compile(r"https://github\.com/([^/]+)/([^/]+)/blob/([0-9a-f]{7,40})/([^#]+)")
+LINE_ANCHOR = re.compile(r"#L(\d+)(?:-L?(\d+))?$")
 
 
 def cache_dir() -> str:
@@ -75,25 +78,51 @@ def _norm(text: str) -> str:
     return re.sub(r"\s+", " ", vc.plain(text)).strip().lower()
 
 
+def _source_line_range(source: str) -> tuple[int, int] | None:
+    match = LINE_ANCHOR.search(source or "")
+    if not match:
+        return None
+    lo = int(match.group(1))
+    hi = int(match.group(2)) if match.group(2) else lo
+    return lo, hi
+
+
 def tool_units(row, documents):
     """The sentences voicecheck would score for this row, with the context it would send.
 
-    A row can hold more than one sentence; voicecheck scores each separately, so
-    each becomes a unit and the row takes the highest classified score (or
-    highest raw score when no unit is classified). A row whose source cannot be
-    loaded, or whose text is not found in it, falls back to its stored context,
+    When row['source'] carries a #L<line> anchor, matching is restricted to
+    Markdown blocks overlapping that line so repeated lines elsewhere in the
+    file cannot multiply scoring units. A row whose source cannot be loaded, or
+    whose text is not found at its anchor, falls back to its stored context,
     and the second value reports which happened.
     """
-    text = documents.get(row.get("source", "").split("#")[0])
+    source = row.get("source", "")
+    text = documents.get(source.split("#")[0])
     if text is not None:
         wanted = _norm(row["sentence"])
-        units = [
+        anchor = _source_line_range(source)
+        candidates = []
+        for start, sentence, block, context, _ in vc.contextual_units(text):
+            end = start + block.count("\n")
+            if anchor is not None and not (end >= anchor[0] and start <= anchor[1]):
+                continue
+            candidates.append((start, sentence, block, context))
+        exact = [
             {"sentence": sentence, "context": context}
-            for _, sentence, block, context, _ in vc.contextual_units(text)
-            if _norm(sentence) and _norm(sentence) in wanted and wanted[:60] in _norm(block)
+            for _, sentence, _, context in candidates
+            if _norm(sentence) == wanted
         ]
-        if units:
-            return units, True
+        if exact:
+            return exact[:1], True
+        grouped: dict[tuple[int, str], list[dict]] = {}
+        for start, sentence, block, context in candidates:
+            ns = _norm(sentence)
+            if ns and ns in wanted and (anchor is not None or wanted[:60] in _norm(block)):
+                grouped.setdefault((start, block), []).append({"sentence": sentence, "context": context})
+        for (_, block), block_units in grouped.items():
+            joined = " ".join(_norm(u["sentence"]) for u in block_units)
+            if joined == wanted or wanted[:60] in _norm(block):
+                return block_units, True
     return [{"sentence": row["sentence"], "context": row.get("context", "")}], False
 
 
@@ -168,12 +197,40 @@ def confusion(scored, threshold, *, classified_only=True):
     }, wrong
 
 
+def per_category_recall(scored, threshold):
+    """Compute recall per positive category and macro-averaged category recall."""
+    by_cat: dict[str, dict[str, int]] = {}
+    for row in scored:
+        if not row.get("label"):
+            continue
+        cat = row.get("category") or "unknown"
+        bucket = by_cat.setdefault(cat, {"total": 0, "caught": 0, "exact": 0})
+        bucket["total"] += 1
+        predicted = bool(row["classified"]) and row["score"] >= threshold
+        if predicted:
+            bucket["caught"] += 1
+            if row["family"] == cat:
+                bucket["exact"] += 1
+    out = {}
+    for cat, stats in sorted(by_cat.items()):
+        total = stats["total"]
+        out[cat] = {
+            "total": total,
+            "caught": stats["caught"],
+            "exact": stats["exact"],
+            "recall": stats["caught"] / total if total else 0.0,
+            "exactMatch": stats["exact"] / stats["caught"] if stats["caught"] else 0.0,
+        }
+    macro = sum(v["recall"] for v in out.values()) / len(out) if out else 0.0
+    return out, macro
+
+
 def main(argv):
     as_json = "--json" in argv
     threshold = None
     if "--threshold" in argv:
         threshold = float(argv[argv.index("--threshold") + 1])
-    path = os.path.join(HERE, "corpus.jsonl")
+    path = os.path.join(HERE, "heldout.jsonl" if "--heldout" in argv else "corpus.jsonl")
     stored_context = "--stored-context" in argv
     if "--corpus" in argv:
         path = argv[argv.index("--corpus") + 1]
@@ -204,6 +261,8 @@ def main(argv):
     negatives = [r for r in scored if not r["label"]]
     mean_pos = sum(r["rawScore"] for r in positives) / len(positives) if positives else 0
     mean_neg = sum(r["rawScore"] for r in negatives) / len(negatives) if negatives else 0
+    eval_threshold = threshold if threshold is not None else vc.DEFAULT_THRESHOLD
+    cat_stats, macro_recall = per_category_recall(scored, eval_threshold)
 
     if as_json:
         print(json.dumps({
@@ -215,6 +274,8 @@ def main(argv):
             "negatives": len(negatives),
             "meanScorePositives": round(mean_pos, 3),
             "meanScoreNegatives": round(mean_neg, 3),
+            "macroCategoryRecall": round(macro_recall, 4),
+            "perCategory": cat_stats,
             "elapsedMs": elapsed,
             "model": vc.DEFAULT_MODEL,
             "rowsFromSource": sum(1 for r in scored if r["fromSource"]),
@@ -226,7 +287,7 @@ def main(argv):
     print(f"{len(scored)} sentences: {len(positives)} violations ({len(positives)/len(scored):.1%}), {len(negatives)} clean")
     print(f"decision mean raw score {mean_pos:.2f} on violations and {mean_neg:.2f} on clean ({elapsed} ms)\n")
 
-    print("Classified-only (requires a named problem family):")
+    print("Classified-only (requires a named problem category):")
     print(f"{'thr':>5} {'prec':>6} {'rec':>6} {'F1':>6} {'acc':>6}   tp  fp  fn  tn")
     for result in results:
         mark = " <-" if result["threshold"] == best else ""
@@ -241,11 +302,16 @@ def main(argv):
               f"{result['f1']:6.2f} {result['accuracy']:6.2f}  {result['tp']:3} {result['fp']:3} "
               f"{result['fn']:3} {result['tn']:3}")
 
-    print(f"\nat the shipped threshold {vc.DEFAULT_THRESHOLD} (classified-only), per stratum:")
+    if cat_stats:
+        print(f"\nper-category recall at {eval_threshold:.2f} (macro recall {macro_recall:.2f}):")
+        for cat, stats in cat_stats.items():
+            print(f"  {cat:14} {stats['caught']:2}/{stats['total']:2} ({stats['recall']:.2f})  exact-cat {stats['exact']:2}/{stats['caught']:2}")
+
+    print(f"\nat {eval_threshold:.2f} (classified-only), per stratum:")
     for stratum in strata:
         group = [r for r in scored if r.get("stratum", "all") == stratum]
-        result, _ = confusion(group, vc.DEFAULT_THRESHOLD, classified_only=True)
-        print(f"  {stratum:9} tp {result['tp']:2} fp {result['fp']:2} fn {result['fn']:2} "
+        result, _ = confusion(group, eval_threshold, classified_only=True)
+        print(f"  {stratum:28} tp {result['tp']:2} fp {result['fp']:2} fn {result['fn']:2} "
               f"| precision {result['precision']:.2f} recall {result['recall']:.2f}")
 
     chosen = [r for r in results if r["threshold"] == (threshold if threshold is not None else best)][0]
@@ -253,7 +319,7 @@ def main(argv):
     if wrong:
         print(f"\nmistakes at {chosen['threshold']:.2f} (showing up to 30):")
         for kind, row in wrong[:30]:
-            print(f"  {kind:14} score={row['score']:.2f} raw={row['rawScore']:.2f} fam={row['family']:7}  {row['sentence'][:110]}")
+            print(f"  {kind:14} score={row['score']:.2f} raw={row['rawScore']:.2f} cat={row['family']:13}  {row['sentence'][:110]}")
     return 0
 
 

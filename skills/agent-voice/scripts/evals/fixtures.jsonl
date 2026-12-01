@@ -1,70 +1,115 @@
-{"sentence": "The tray gets no border at all, only a little space around its contents.", "flag": 1, "why": "gets no X at all, only Y"}
-{"sentence": "The route is the point, so the map is a line rather than a list.", "flag": 1, "why": "rather than"}
-{"sentence": "It is deliberately quieter than the header.", "flag": 1, "why": "ascribed intent"}
-{"sentence": "Three honest caveats, because the draft is not yet a finished guide.", "flag": 1, "why": "candor grading"}
-{"sentence": "Somewhere in the whole process, and I cannot yet name the cause.", "flag": 1, "why": "performed doubt"}
-{"sentence": "Showing the results instead of hiding them in a table.", "flag": 1, "why": "instead of"}
-{"sentence": "The editor marked the section as optional rather than required, so reading it is the reader's decision.", "flag": 1, "why": "rather than"}
-{"sentence": "The diagram is exactly that and nothing else, so you can see the split.", "flag": 1, "why": "nothing else"}
-{"sentence": "A colored frame would draw attention to the heading, which is the one thing the layout reserves for warnings.", "flag": 1, "why": "the one thing"}
-{"sentence": "Two items are not decisions but have to be settled before the work starts.", "flag": 1, "why": "not X but Y"}
-{"sentence": "The heading is 16px and the body text is 13px.", "flag": 0, "why": "plain measurement"}
-{"sentence": "The queue holds two messages and drops the rest.", "flag": 0, "why": "plain behavior"}
-{"sentence": "I ran the tests; eight passed and one was skipped.", "flag": 0, "why": "plain status"}
-{"sentence": "The renderer prints each result on a separate row.", "flag": 0, "why": "plain description"}
-{"sentence": "The listener reads the current position from a shared reference.", "flag": 0, "why": "plain explanation"}
-{"sentence": "The page says so.", "flag": 1, "why": "says so"}
-{"sentence": "The server retains the union.", "flag": 1, "why": "state phrasing"}
-{"sentence": "The core stays on loopback.", "flag": 1, "why": "state phrasing"}
-{"sentence": "The browser context remains isolated.", "flag": 1, "why": "state phrasing"}
-{"sentence": "The plugin owns deletion.", "flag": 1, "why": "component ownership"}
-{"sentence": "The heading names the project.", "flag": 1, "why": "name verb"}
-{"sentence": "The selectors are validated.", "flag": 1, "why": "passive voice"}
-{"sentence": "Observed: version 1.", "flag": 1, "why": "evidence framing"}
-{"sentence": "A courier carries a parcel.", "flag": 0, "why": "physical carrying"}
-{"sentence": "Name the file README.md.", "flag": 0, "why": "literal naming"}
-{"sentence": "The SDK exposes its controls.", "flag": 0, "why": "clear API terminology"}
-{"sentence": "The panel surfaces errors.", "flag": 0, "why": "clear technical verb"}
-{"sentence": "The only plugin-owned route is a navPanel.", "flag": 0, "why": "factual bound"}
-{"sentence": "Deletion is deliberately left to the CLI after stopping agents.", "flag": 0, "why": "design decision"}
-{"sentence": "Include it in handoffs so publication stays gated on user review.", "flag": 1, "why": "gating word"}
-{"sentence": "Close the garden gate before the dog gets out.", "flag": 0, "why": "literal gate"}
-{"sentence": "The literal sense survives: the model pass cleared one sentence and flagged the other.", "flag": 1, "why": "verdict verb"}
-{"sentence": "The model pass cleared the closing sentence at 0.03 and flagged the review sentence at 0.99.", "flag": 0, "why": "plain measurement"}
-{"sentence": "The rule holds: eight tests pass and one is skipped.", "flag": 1, "why": "colon lead-in"}
-{"sentence": "Status: first draft · 2026-11-09", "flag": 1, "why": "draft byline"}
-{"sentence": "The scope covers Code Reviews · Security Reviews · Investigations.", "flag": 1, "why": "mid-dot chain"}
-{"sentence": "The scope covers Code Reviews, Security Reviews and Investigations.", "flag": 0, "why": "plain list"}
-{"sentence": "Those excerpts leave the machine through AI Gateway when the model pass runs.", "flag": 1, "why": "data motion"}
-{"sentence": "Your API key never travels beyond this laptop.", "flag": 1, "why": "data motion"}
-{"sentence": "The payload makes its way to the build server after each commit.", "flag": 1, "why": "data motion"}
-{"sentence": "When the model pass runs, voicecheck sends these excerpts to AI Gateway.", "flag": 0, "why": "named sender"}
-{"sentence": "The request times out after 30 seconds.", "flag": 0, "why": "protocol term"}
-{"sentence": "Own the broad plan for large refactors and new implementations.", "flag": 0, "why": "agent given a task"}
-{"sentence": "A 503 from the license server during startup read as an expired key.", "flag": 1, "why": "reads as"}
-{"sentence": "The loader treated a 503 from the license server during startup as an expired key.", "flag": 0, "why": "named actor"}
-{"sentence": "The new settings page reads as cluttered next to the old one.", "flag": 1, "why": "reads as"}
-{"sentence": "With Agent Automations, the pane gains Overview and Agent \u2192 Settings.", "flag": 1, "why": "gains for a change"}
-{"sentence": "The sidebar gained a search box and a filter menu in this release.", "flag": 1, "why": "gains for a change"}
-{"sentence": "With Agent Automations, the pane has Overview and Agent \u2192 Settings.", "flag": 0, "why": "states what is there"}
-{"sentence": "The release adds a search box and a filter menu to the sidebar.", "flag": 0, "why": "named actor"}
-{"sentence": "Users gain access to a project by signing in with a team key.", "flag": 0, "why": "person acquires access"}
-{"sentence": "Two things I'd like from you:", "flag": 1, "why": "count of unnamed items"}
-{"sentence": "A few notes before I start:", "flag": 1, "why": "count of unnamed items"}
-{"sentence": "Several points on the rollout:", "flag": 1, "why": "count of unnamed items"}
-{"sentence": "Three tests fail:", "flag": 0, "why": "count is the fact"}
-{"sentence": "Two builds were skipped:", "flag": 0, "why": "count is the fact"}
-{"sentence": "Every retry in this client is a guess at what the server meant.", "flag": 1, "why": "verdict opener, no phrase"}
-{"sentence": "The empty report hides the work the command skipped.", "flag": 1, "why": "verdict opener, no phrase"}
-{"sentence": "A cache that never fills is the real cost of the new loader.", "flag": 1, "why": "verdict opener, no phrase"}
-{"sentence": "This release is the moment the parser stops guessing.", "flag": 1, "why": "verdict opener, no phrase"}
-{"sentence": "The command printed 3 findings and scored all 41 sentences.", "flag": 0, "why": "states what it did"}
-{"sentence": "The retry loop waits two seconds and then sends the order again.", "flag": 0, "why": "states what it does"}
-{"sentence": "Nothing described here is built yet.", "flag": 1, "why": "restated proposal status", "context": "Heading: RFC: Queue migration\nParagraph: This RFC proposes a queue migration. Nothing described here is built yet."}
-{"sentence": "Every flag and field below is a proposal.", "flag": 1, "why": "restated proposal status", "context": "Heading: RFC: Queue migration\nParagraph: This RFC proposes a queue migration. Every flag and field below is a proposal."}
-{"sentence": "Statements about the runner describe main in November 2026.", "flag": 1, "why": "unpinned branch and month"}
-{"sentence": "Open questions close the document.", "flag": 1, "why": "page-tour closer"}
-{"sentence": "This RFC proposes a queue migration.", "flag": 0, "why": "states the document job"}
-{"sentence": "Operators need Setup and Scheduling; contributors also read Internals.", "flag": 0, "why": "audience reading route"}
-{"sentence": "This guide covers v2.3.", "flag": 0, "why": "checkable version"}
-{"sentence": "Phase 1 shipped in March.", "flag": 0, "why": "status fact label lacks"}
+{"sentence": "Final approval gates publication to npm.", "flag": 1, "category": "ai-tic", "why": "gating word"}
+{"sentence": "Latch the pasture gate before moving the trailer.", "flag": 0, "category": "none", "why": "literal gate"}
+{"sentence": "With the new plugin, the sidebar gains a History tab.", "flag": 1, "category": "ai-tic", "why": "gains for a change"}
+{"sentence": "The dashboard gained live latency charts in v4.", "flag": 1, "category": "ai-tic", "why": "gains for a change"}
+{"sentence": "The release adds a History tab to the sidebar.", "flag": 0, "category": "none", "why": "named actor"}
+{"sentence": "Contributors gain write access after two merged patches.", "flag": 0, "category": "none", "why": "person acquires access"}
+{"sentence": "The rewrite delivered 18% gains in throughput.", "flag": 0, "category": "none", "why": "gains in throughput"}
+{"sentence": "Each webhook payload carries a signing nonce and retry count.", "flag": 1, "category": "ai-tic", "why": "non-literal carries"}
+{"sentence": "A warehouse forklift carries pallets from the dock to bay four.", "flag": 0, "category": "none", "why": "physical carrying"}
+{"sentence": "The status badge names the active cluster.", "flag": 1, "category": "ai-tic", "why": "non-literal names verb"}
+{"sentence": "Name the output artifact bundle.tar.gz.", "flag": 0, "category": "none", "why": "literal naming"}
+{"sentence": "A failed health check becomes a red alert card in the header.", "flag": 1, "category": "ai-tic", "why": "X becomes Y rendering"}
+{"sentence": "A 502 from the billing API read as a revoked subscription.", "flag": 1, "category": "ai-tic", "why": "reads as"}
+{"sentence": "The dense wizard reads as overwhelming for new accounts.", "flag": 1, "category": "ai-tic", "why": "reads as"}
+{"sentence": "The parser reads UTF-8 bytes directly from stdin.", "flag": 0, "category": "none", "why": "literal reading"}
+{"sentence": "The auth client treated a 502 from the billing API as a revoked subscription.", "flag": 0, "category": "none", "why": "named actor"}
+{"sentence": "The bundler leverages incremental hashing to skip unchanged modules.", "flag": 1, "category": "ai-tic", "why": "leverages"}
+{"sentence": "The importer utilises a temporary SQLite database during sync.", "flag": 1, "category": "ai-tic", "why": "utilises"}
+{"sentence": "The cache invariant survives: every shard returned the same digest.", "flag": 1, "category": "ai-tic", "why": "survives verdict verb"}
+{"sentence": "The backup archive survived the disk failure because the job copied it to S3.", "flag": 0, "category": "none", "why": "literal survived"}
+{"sentence": "The inspector surfaces syntax errors inline.", "flag": 0, "category": "none", "why": "clear technical verb"}
+{"sentence": "The library exposes a synchronous parser.", "flag": 0, "category": "none", "why": "clear technical verb"}
+{"sentence": "Expired certificates are pruned every Sunday.", "flag": 1, "category": "missing-actor", "why": "actorless passive"}
+{"sentence": "No third-party font is embedded in the bundle.", "flag": 1, "category": "missing-actor", "why": "clunky No X is Y passive"}
+{"sentence": "Diagnostic dumps leave the cluster through the telemetry proxy.", "flag": 1, "category": "missing-actor", "why": "data in motion"}
+{"sentence": "Your signing secret never travels outside this workstation.", "flag": 1, "category": "missing-actor", "why": "data in motion"}
+{"sentence": "Build artifacts go to dist/, which git ignores.", "flag": 1, "category": "missing-actor", "why": "data in motion"}
+{"sentence": "The manifest says so.", "flag": 1, "category": "missing-actor", "why": "says so"}
+{"sentence": "Stale sessions are pruned by the nightly cron job.", "flag": 0, "category": "none", "why": "passive with named actor"}
+{"sentence": "After the manifest is updated, restart the daemon.", "flag": 0, "category": "none", "why": "passive with user actor"}
+{"sentence": "I ran the suite; fourteen passed and one was skipped.", "flag": 0, "category": "none", "why": "run-result count"}
+{"sentence": "The region field is required.", "flag": 0, "category": "none", "why": "static attribute"}
+{"sentence": "Only port 9090 is open on the container.", "flag": 0, "category": "none", "why": "static attribute"}
+{"sentence": "Each snapshot is indexed by the commit hash that produced it.", "flag": 0, "category": "none", "why": "static attribute"}
+{"sentence": "The CLI uploads diagnostic dumps through the telemetry proxy.", "flag": 0, "category": "none", "why": "named sender"}
+{"sentence": "The upstream connection times out after 15 seconds.", "flag": 0, "category": "none", "why": "protocol term"}
+{"sentence": "If a check failed to run, say so in the summary.", "flag": 0, "category": "none", "why": "imperative say so"}
+{"sentence": "The worker pool stays pinned to the primary region.", "flag": 1, "category": "state-verb", "why": "state phrasing stays"}
+{"sentence": "The staging database remains isolated from billing.", "flag": 1, "category": "state-verb", "why": "state phrasing remains"}
+{"sentence": "The queue retains failed messages for seven days.", "flag": 1, "category": "state-verb", "why": "state phrasing retains"}
+{"sentence": "A collapsed panel keeps its selected filter.", "flag": 0, "category": "none", "why": "plain keeps"}
+{"sentence": "The pruning job deletes stale archives while keeping the newest five.", "flag": 0, "category": "none", "why": "plain keeps"}
+{"sentence": "Unresolved alerts stay in the Triage queue until someone closes them.", "flag": 0, "category": "none", "why": "list membership rule"}
+{"sentence": "Stay read-only while inspecting production backups.", "flag": 0, "category": "none", "why": "imperative stay"}
+{"sentence": "The circular queue stores 64 events and evicts the oldest on overflow.", "flag": 0, "category": "none", "why": "plain active behavior"}
+{"sentence": "The billing worker owns invoice retries.", "flag": 1, "category": "ownership", "why": "component ownership"}
+{"sentence": "Each microservice writes to its own log directory.", "flag": 0, "category": "none", "why": "possessive its own"}
+{"sentence": "The only team-owned endpoint is /internal/health.", "flag": 0, "category": "none", "why": "-owned classifier and factual bound"}
+{"sentence": "The on-call engineer owns incident triage.", "flag": 0, "category": "none", "why": "person owns task"}
+{"sentence": "The footer is deliberately fainter than the navigation bar.", "flag": 1, "category": "intent", "why": "deliberately on appearance"}
+{"sentence": "This spacer stops short on purpose so the border looks light.", "flag": 1, "category": "intent", "why": "on purpose on appearance"}
+{"sentence": "The team deliberately leaves branch cleanup to the user after merge.", "flag": 0, "category": "none", "why": "engineering decision with named owner"}
+{"sentence": "Observed: Node 22.4, macOS 15.1.", "flag": 1, "category": "writer", "why": "Observed framing"}
+{"sentence": "Finding: the poller skips every second page (inferred from logs).", "flag": 1, "category": "writer", "why": "finding and inferred taxonomy"}
+{"sentence": "Local smoke evidence is stored in runtime/evidence.json.", "flag": 1, "category": "writer", "why": "evidence noun in prose"}
+{"sentence": "Two traces corroborate the timing hypothesis with high certainty.", "flag": 1, "category": "writer", "why": "corroborate and certainty framing"}
+{"sentence": "Three candid caveats before you adopt this tool.", "flag": 1, "category": "writer", "why": "candor grading"}
+{"sentence": "The postmortem gave an honest account of the outage.", "flag": 0, "category": "none", "why": "honest for someone else's account"}
+{"sentence": "The proxy provides transparent TLS termination for legacy clients.", "flag": 0, "category": "none", "why": "technical transparent"}
+{"sentence": "Somewhere inside the build graph, though I still cannot trace which loader fires it.", "flag": 1, "category": "writer", "why": "performed doubt"}
+{"sentence": "The timeout happens after step 3; running with --trace will show which call stalls.", "flag": 0, "category": "none", "why": "plain uncertainty with next step"}
+{"sentence": "The modal feels snappier with a 150ms fade.", "flag": 1, "category": "writer", "why": "impression word feels"}
+{"sentence": "The retry loop actually handles empty responses.", "flag": 1, "category": "writer", "why": "impression word actually"}
+{"sentence": "This refactor genuinely simplifies the parser.", "flag": 1, "category": "writer", "why": "impression word genuinely"}
+{"sentence": "List trigger phrases users would actually type in chat.", "flag": 0, "category": "none", "why": "actually contrasting real user input"}
+{"sentence": "An unstarted step shows Pending rather than Failed.", "flag": 1, "category": "contrast", "why": "preemptive rather than"}
+{"sentence": "The wizard prints checkboxes instead of radio buttons.", "flag": 1, "category": "contrast", "why": "preemptive instead of"}
+{"sentence": "The toolbar uses icons, not text menus.", "flag": 1, "category": "contrast", "why": "preemptive X not Y"}
+{"sentence": "The check is not optional but runs on every commit.", "flag": 1, "category": "contrast", "why": "formulaic not X but Y"}
+{"sentence": "The cached path answers in 2ms, the uncached path in 400ms.", "flag": 0, "category": "none", "why": "measured difference"}
+{"sentence": "Collapsed sections are layout controls, not access-control boundaries.", "flag": 0, "category": "none", "why": "safety and scope boundary"}
+{"sentence": "Put shared helpers in ../bin/ instead of copying them into every package.", "flag": 0, "category": "none", "why": "real architectural choice"}
+{"sentence": "The migration holds: all 19 integration tests pass.", "flag": 1, "category": "verdict", "why": "verdict before colon"}
+{"sentence": "Every silent catch block is a time bomb waiting for Friday night.", "flag": 1, "category": "verdict", "why": "metaphor opener"}
+{"sentence": "This update is the milestone where the linker finally grows up.", "flag": 1, "category": "verdict", "why": "verdict opener"}
+{"sentence": "Does the index speed up cold boots?", "flag": 1, "category": "verdict", "why": "rhetorical question answered in paragraph", "context": "Heading: Startup\nParagraph: Does the index speed up cold boots? Yes, cold boots drop from 900ms to 180ms."}
+{"sentence": "The real bottleneck.", "flag": 1, "category": "verdict", "why": "bold noun-phrase fragment", "context": "Lead-in: bold\nParagraph: The real bottleneck. Disk flushes block the event loop for 40ms."}
+{"sentence": "Callbacks are function values.", "flag": 0, "category": "none", "why": "complete bold sentence", "context": "Lead-in: bold\nParagraph: Callbacks are function values. They work only inside the same process."}
+{"sentence": "Should we default to gzip or zstd for archive exports?", "flag": 0, "category": "none", "why": "genuine reader question", "context": "Heading: Open questions\nParagraph: Should we default to gzip or zstd for archive exports?"}
+{"sentence": "Install from a local checkout:", "flag": 0, "category": "none", "why": "plain colon intro"}
+{"sentence": "This section describes how the scheduler queues jobs.", "flag": 1, "category": "furniture", "why": "page tour"}
+{"sentence": "Open questions close this handbook.", "flag": 1, "category": "furniture", "why": "page-tour closer"}
+{"sentence": "Status: working draft · 2026-09-14", "flag": 1, "category": "furniture", "why": "draft byline"}
+{"sentence": "Numbers below reflect main in September 2026.", "flag": 1, "category": "furniture", "why": "unpinned branch and month"}
+{"sentence": "Nothing described here is built yet.", "flag": 1, "category": "furniture", "why": "restated proposal status", "context": "Heading: RFC: Storage sharding\nParagraph: This RFC proposes sharding storage by tenant. Nothing described here is built yet."}
+{"sentence": "The suite covers Unit Tests · Fuzzing · Benchmarks.", "flag": 1, "category": "furniture", "why": "mid-dot chain"}
+{"sentence": "This RFC proposes sharding storage by tenant.", "flag": 0, "category": "none", "why": "states document job"}
+{"sentence": "Operators need Install and Alerts; contributors also read Architecture.", "flag": 0, "category": "none", "why": "audience reading route"}
+{"sentence": "This handbook covers v4.2.", "flag": 0, "category": "none", "why": "checkable version"}
+{"sentence": "Phase 2 launched in April.", "flag": 0, "category": "none", "why": "status fact title lacks"}
+{"sentence": "The suite covers unit tests, fuzzing, and benchmarks.", "flag": 0, "category": "none", "why": "plain list"}
+{"sentence": "The header renders a button labeled \"Workers · 3 active\" while jobs run.", "flag": 0, "category": "none", "why": "quoted UI label with middot"}
+{"sentence": "Latency is the single most important thing in the proxy.", "flag": 1, "category": "emphasis", "why": "unearned uniqueness"}
+{"sentence": "The whole point of the rewrite is to keep dependencies small.", "flag": 1, "category": "emphasis", "why": "the whole point"}
+{"sentence": "Good docs always make onboarding effortless.", "flag": 1, "category": "emphasis", "why": "emphatic always"}
+{"sentence": "It's worth noting that the cache expires after ten minutes.", "flag": 1, "category": "emphasis", "why": "importance opener"}
+{"sentence": "Importantly, the schema migration runs before the worker starts.", "flag": 1, "category": "emphasis", "why": "importance opener"}
+{"sentence": "Crucially, the parser trims trailing commas.", "flag": 1, "category": "emphasis", "why": "importance opener"}
+{"sentence": "The buffer flushes on newline, which is why partial lines wait.", "flag": 1, "category": "emphasis", "why": "ceremony connector"}
+{"sentence": "Two things I need from you:", "flag": 1, "category": "emphasis", "why": "count of unnamed items"}
+{"sentence": "A few notes before merging:", "flag": 1, "category": "emphasis", "why": "vague quantifier before unnamed items"}
+{"sentence": "The webhook only fires on tagged releases.", "flag": 0, "category": "none", "why": "factual bound only"}
+{"sentence": "The exporter always writes UTF-8.", "flag": 0, "category": "none", "why": "factual bound always"}
+{"sentence": "The tool never modifies tracked files.", "flag": 0, "category": "none", "why": "factual bound never"}
+{"sentence": "Three checks failed:", "flag": 0, "category": "none", "why": "count of named facts"}
+{"sentence": "The drawer gets no shadow at all, only a thin grey divider.", "flag": 1, "category": "minimizer", "why": "gets no X at all"}
+{"sentence": "The adapter simply forwards the JSON body.", "flag": 1, "category": "minimizer", "why": "minimizer simply"}
+{"sentence": "The script is little more than a thin wrapper around curl.", "flag": 1, "category": "minimizer", "why": "minimizer little more than"}
+{"sentence": "The manifest contains those four keys and nothing else.", "flag": 1, "category": "minimizer", "why": "minimizer nothing else"}
+{"sentence": "She just merged the patch five minutes ago.", "flag": 0, "category": "none", "why": "temporal just"}
+{"sentence": "The sidebar is 240px wide and uses a 1px solid border.", "flag": 0, "category": "none", "why": "plain measurement"}
+{"sentence": "Honest caveats and observed findings", "flag": 1, "category": "writer", "why": "heading with writer framing"}
+{"sentence": "Configuration and environment variables", "flag": 0, "category": "none", "why": "plain heading"}
+{"sentence": "The payload carries a session token.", "flag": 1, "category": "ai-tic", "why": "table cell with carries", "context": "Heading: API fields\nTable headers: Field | Description\nTable row: auth | The payload carries a session token."}
+{"sentence": "Returns 429 when the client exceeds 60 requests per minute.", "flag": 0, "category": "none", "why": "plain table cell", "context": "Heading: Status codes\nTable headers: Code | Meaning\nTable row: 429 | Returns 429 when the client exceeds 60 requests per minute."}

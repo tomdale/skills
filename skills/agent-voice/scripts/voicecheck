@@ -3,18 +3,24 @@
 
 Every sentence in the input goes to an AI Gateway decision model with its
 Markdown context. The model returns a probability that the sentence breaks the
-standard and which of five problem families applies. A finding requires at least
-the calibrated threshold probability and a named problem family.
+standard and which specific problem category applies. A finding requires at least
+the calibrated threshold probability and a named problem category.
 
-The five problems, from the `agent-voice` skill:
+Problem categories, from the `agent-voice` skill:
 
-  subject  the subject is something other than the work
-  writer   the sentence is about the writer's confidence, candor or standing
-  claim    it corrects an objection nobody raised, or is a fragment as heading
-  reader   it asserts importance or tours the document
-  shape    padding whose rhythm carries it
+  ai-tic         overused LLM verbs or jargon (gated on, gains, carries, reads as, leverages)
+  missing-actor  actorless passive voice, data moving without a named sender, or 'says so'
+  state-verb     stays, remains, or retains in place of component behavior
+  ownership      software component said to own a task or resource
+  intent         deliberateness or design intent ascribed to visual appearance
+  writer         writer certainty, candor, field-study framing, performed doubt, or impression words
+  contrast       preemptive contrast (rather than, instead of, X not Y) or formulaic negative join
+  verdict        colon verdict lead-in, metaphor opener, rhetorical question, or bold-fragment heading
+  furniture      layout narration, unrequested draft metadata, unpinned dates, or middle-dot chains
+  emphasis       unearned uniqueness, importance openers, or empty count lead-ins
+  minimizer      minimizing padding (just, simply, merely, nothing but, gets no X at all)
 
-Exit codes: 0 clean (every sentence scored), 1 findings, 2 error or incomplete scoring.
+Exit codes: 0 clean (every sentence scored), 1 flagged, 2 error or incomplete scoring.
 """
 
 from __future__ import annotations
@@ -36,109 +42,150 @@ DEFAULT_THRESHOLD = 0.6
 BATCH_SIZE = 24
 MAX_WORKERS = 4
 SAFETY_IDENTIFIER_ENV = "VOICECHECK_SAFETY_IDENTIFIER"
-
-DEVICES = (
-    "1. contrast: it says what a thing is not, preempting a complaint nobody made ('a line rather than a list'); "
-    "2. minimising: it shrinks what it describes ('gets no X at all, only Y', 'nothing but', 'just'); "
-    "3. intent on appearance: it gives a layout or component a deliberateness a reader could not act on "
-    "('deliberately quieter than the header'); 'deliberately' attached to a step with a named owner "
-    "('deletion is deliberately left to the CLI') states policy; "
-    "4. writer framing: it puts the writer's own certainty, candor or reading in the subject position ('an "
-    "honest caveat', 'I cannot yet name the cause', a line that opens with 'Observed:' to introduce the "
-    "writer's reading); "
-    "5. unearned uniqueness: it asserts importance or uniqueness the sentence does not show ('the most "
-    "important thing', 'the only row that', 'the whole point'); a bound a reader needs ('the only "
-    "plugin-owned route is a navPanel') states the fact; "
-    "6. document furniture: it narrates layout the page or headings already show ('this page shows', "
-    "'the glossary closes the handbook', 'open issues are listed at the end'), adds unrequested draft "
-    "metadata ('Status: first draft'), states when facts were true or which source they reflect without "
-    "pinning a checkable release, export or commit ('details reflect main in March', 'was true in October'), "
-    "repeats a labeled document's proposal status ('nothing here is built yet', 'none of these exist yet', "
-    "or 'every option below is only a proposal' in a plan, proposal, draft or RFC), or joins items with "
-    "middle dots ('a · b · c'); sentences that state the document's job ('this RFC proposes a queue "
-    "migration'), route audiences to sections ('operators need Setup'), pin a checkable version ('this guide covers v2.3'), "
-    "or add status facts the label lacks ('Phase 1 shipped in March') are clean; "
-    "7. abstract verb: it reaches for a verb that hides the action ('X becomes a panel', 'the field "
-    "carries a title', 'the heading names the project' where a plainer verb exists); a component that "
-    "surfaces or exposes something a reader uses ('the panel surfaces errors') states what it does; "
-    "8. component as actor: it makes a component the actor of a task or resource where the reader needs "
-    "the action ('the plugin owns deletion', 'each module owns its config'); 'its own X' or 'the host's own "
-    "X' is a possessive, not ownership, and is clean; a classifier names a thing the reader needs ('a "
-    "plugin-owned route', 'workstream ownership'); an instruction that hands a person or an agent a task "
-    "('Own the broad plan for large refactors', 'the worker owns the merge') names a real actor; "
-    "9. state in place of behaviour: it says a component, record or value stays, remains, retains or keeps "
-    "something where the reader needs what it does ('the core stays on loopback' for binds there, 'the "
-    "browser context remains isolated' for what keeps it apart, 'the index retains old entries' for what "
-    "stores them and when it drops them, 'the lock remains held'); an accurate technical note worded this "
-    "way is still a violation; an active verb that says what a component does with data or controls "
-    "('the cache holds ten entries and evicts the oldest', 'the client exposes its retry settings') is "
-    "behaviour and is clean; an item staying in or leaving a list or queue by a membership rule, a "
-    "physical object staying where it is put, an instruction telling the reader or an agent to stay or "
-    "remain, and a stated constraint about where a reader may write data are clean; "
-    "10. missing actor: it says a subject 'says so', or hides behind a passive an actor that exists but goes "
-    "unnamed, where a program, service, check or person does the step and the sentence omits which ('the "
-    "selectors are validated', 'stale locks are cleared hourly', 'uploads are scanned', 'a rate limit read as "
-    "outside the directories' where a check did the classifying); an accurate "
-    "report of behaviour, a limit or an API rule worded this way is still a violation; a passive is clean "
-    "when the sentence names its actor ('deletion is left to the CLI', 'output is trimmed by the plugin'), "
-    "when its actor is the reader or user ('once the file is saved', 'when the flag is passed', 'unless a "
-    "key is set'), when it counts results ('one was skipped'), or when it describes a state rather than a "
-    "step ('the field is required'); "
-    "11. formulaic join: it joins an affirmative and a negative claim as a set formula ('two items are not "
-    "decisions but have to be settled'); "
-    "12. jargon or verdict lead-in: it uses 'gate' or 'gated' for an approval or condition, announces a "
-    "verdict before a colon ('the rule holds: eight tests pass'), or opens with a verdict or metaphor "
-    "instead of naming what happened ('every retry is a guess at what the server meant', 'this release is "
-    "the moment the parser stops guessing'); "
-    "13. data in motion: it makes data, a message or a request the subject of a motion verb and drops "
-    "the program that moves it ('the excerpts leave the machine through the gateway', 'your keys never "
-    "travel off the device', 'the payload makes its way to the server'); a sentence whose subject is the "
-    "program doing the work ('voicecheck sends the excerpts to the gateway', 'the renderer prints a row') or a protocol term the reader uses ('the request "
-    "times out', 'the packet is dropped') states the fact; "
-    "14. gains for a change: it says a component 'gains' what a change added ('the pane gains Overview') "
-    "where 'the pane has Overview' or 'the release adds Overview to the pane' says it; a person who gains "
-    "access or a skill, and 'gains in throughput', are clean; "
-    "15. count lead-in: a colon sentence that counts items it does not name ('Two things I'd like from you:'); "
-    "a count of named facts ('Three tests fail:', 'Two builds were skipped:') is clean."
+AGENT_ENV_VARS = (
+    "PI_CODING_AGENT",
+    "CLAUDECODE",
+    "CLAUDE_CODE",
+    "CLAUDE_CODE_ENTRYPOINT",
+    "CODEX_SANDBOX",
+    "CODEX_CI",
+    "CODEX_THREAD_ID",
+    "CURSOR_AGENT",
+    "OPENCODE",
+    "GEMINI_CLI",
+    "AMP_CURRENT_THREAD_ID",
+    "GOOSE_TERMINAL",
+    "CLINE_ACTIVE",
+    "DEVIN",
 )
 
-# The count example appears twice on purpose: with it stated once, the decision
-# call scores "eight passed and one was skipped" as padding, and with the second
-# sentence it returns the sentence to the report list.
+DEVICES = (
+    "ai-tic: overused synthetic verbs or jargon where a plain verb or named condition belongs: "
+    "'gate'/'gated' for an approval, check, or flag ('deploy is gated on CI', 'approval gates'); "
+    "'gains' for what a change added ('the toolbar gains Search'); "
+    "non-literal 'carries' for data or fields ('the event carries a timestamp'); "
+    "non-literal 'names' verb ('the banner names the workspace'); "
+    "'X becomes Y' for rendering ('a warning becomes a banner'); "
+    "'reads as' or 'reviews as' for an impression or classification ('a timeout read as a bad token', 'the form reads as crowded'); "
+    "'leverages' or 'utilises' for 'uses'; "
+    "or 'survives' for a fact that still holds ('the invariant survives after reload'). "
+    "Clean exceptions: a physical gate, physical carrying ('a truck carries crates'), literal naming ('name the branch main'), "
+    "a person gaining access or a skill, 'gains in throughput', literal reading ('reads UTF-8'), "
+    "literal survival of a crash, failure, or outage ('the archive survived the power loss'), and clear technical verbs like 'surfaces' or 'exposes'.\n"
+    "missing-actor: hides who or what acted: "
+    "actorless passive voice where a program, service, check, or person performs the step ('tokens are rotated nightly', 'invalid rows are discarded'), "
+    "including clunky 'No X is Y' passives ('no vendor code is bundled'); "
+    "data, keys, or output made the subject of a motion verb with no named sender or writer ('records leave the host via HTTPS', 'credentials never travel off the device', 'logs go to var/log/', even when paired with 'never' or 'only'); "
+    "or a subject followed by 'says so' ('the spec says so'). "
+    "An accurate technical note worded this way is still a violation. "
+    "Clean exceptions: passive that names its actor ('output is trimmed by the formatter'), passive whose actor is the reader or user "
+    "('once the config is saved', 'when the option is passed', 'unless a token is set'), run-result counts ('twelve passed and two were skipped'), "
+    "static attributes or states ('the parameter is required', 'only port 443 is open', 'each entry is keyed to its hash'), "
+    "established protocol terms ('the socket times out', 'the packet is dropped'), imperative 'say so', and sentences naming the program that sends data.\n"
+    "state-verb: says a component, record, or value 'stays', 'remains', or 'retains' something where the reader needs what it does "
+    "('the daemon stays on localhost', 'the sandbox remains separate', 'the store retains stale keys', 'the mutex remains locked'). "
+    "An accurate technical note worded this way is still a violation. "
+    "Clean exceptions: plain 'keeps' ('the cleanup command removes temp files and keeps the lockfile', 'a hidden option keeps its value'), "
+    "active verbs describing behavior ('the ring holds eight entries and drops the oldest'), "
+    "list-membership rules ('items stay in Draft until published'), imperatives ('stay read-only'), physical objects staying put, "
+    "and stated rules about where a user may write data.\n"
+    "ownership: says a software component 'owns' a task, state, or resource where the reader needs what it runs or manages "
+    "('the daemon owns cleanup', 'each service owns its schema'). "
+    "Clean exceptions: possessive 'its own X' or 'the host's own X', '-owned' classifiers ('a user-owned directory', 'workspace ownership'), "
+    "and instructions or roles handing a person or agent a task ('own the migration plan', 'the maintainer owns releases').\n"
+    "intent: ascribes deliberateness or design intent ('deliberately', 'by design', 'on purpose') to visual appearance or layout "
+    "instead of stating concrete properties ('it is deliberately softer than the sidebar', 'the margin stops on purpose'). "
+    "Clean exception: 'deliberately' or 'by design' explaining a real engineering or product decision with a clear owner.\n"
+    "writer: puts the writer's certainty, candor, field-study taxonomy, doubt, or impression ahead of the fact: "
+    "'evidence', 'finding', 'observation', 'observed' (including 'Observed:' labels), 'inferred', 'proved', 'certainty', 'corroborate' in prose "
+    "(even when an output file is named evidence.json); "
+    "'honest', 'candid', 'frank', 'transparent' certifying the writer's good faith ('four honest caveats'); "
+    "performed doubt ('somewhere in the stack, and I cannot yet pinpoint the line'); "
+    "or impression words ('actually', 'feels', 'genuinely') standing in for a measurement. "
+    "Clean exceptions: 'honest' for someone else's account, technical 'transparent' (invisible/passthrough), plain statements of what is unknown with a next step, "
+    "and 'actually' contrasting literal user input with abstract labels.\n"
+    "contrast: preempts an objection nobody raised when describing behavior or appearance with 'rather than', 'instead of', or 'X, not Y' "
+    "('a badge rather than a tooltip', 'the pane draws cards instead of rows', 'the sidebar shows icons, not text'), "
+    "or joins an affirmative and a negative in a set formula ('not X but Y', or a semicolon attaching an unrelated negative). "
+    "Clean exceptions: imperative instructions or engineering rules telling a reader or agent what to do instead of a common mistake "
+    "('delete dead code rather than leaving shims', 'group related changes, not file by file'), "
+    "a real scope, safety, or security disclaimer clarifying that a UI control or prompt rule does not enforce permissions "
+    "('lint rules guide style, not access control'), "
+    "a routing rule distinguishing two tools or sources, or a contrast reporting two measured behaviors.\n"
+    "verdict: announces a verdict before a colon ('the invariant holds: ten suites pass'), "
+    "opens with a metaphor or dramatic verdict instead of naming what happened ('every fallback is a bet against the network', 'this patch is the day the queue stops guessing'), "
+    "asks a rhetorical question that the surrounding paragraph immediately answers ('Does caching help? Yes, ...'), "
+    "or opens a paragraph with a bold noun-phrase fragment ending in a period (when context includes 'Lead-in: bold' and the sentence has no main verb, e.g. 'The central question.'). "
+    "Clean exceptions: a complete sentence in bold, a genuine question for the reader, or a plain colon introducing concrete facts or commands.\n"
+    "furniture: narrates layout the page or headings already show (section-level tours like 'this section describes', 'this section walks through', 'this page shows', 'the index closes the manual', 'caveats are listed below'), "
+    "adds unrequested draft metadata ('Status: early draft'), states when facts were true without pinning a checkable release, export, or commit ('reflects main in April'), "
+    "repeats that a document already labeled a plan, proposal, draft, or RFC is unbuilt or proposed ('nothing below is implemented yet' under an RFC heading), "
+    "or joins prose items with middle dots ('Auth · Billing · Search'; a literal quoted UI label like '\"Jobs · 2 active\"' or a math dot like '0.5·x' is clean). "
+    "Clean exceptions: stating the whole document's job ('this document specifies the wire protocol', 'this README is a user guide'), routing audiences to sections ('operators read Deploy'), "
+    "pinning a checkable release or commit ('covers v3.1'), status facts the title lacks ('Stage 1 launched in May'), tracking-item status entries, math dots, and quoted UI button labels.\n"
+    "emphasis: asserts unearned uniqueness, UI exclusivity ('this is the only panel with colour' instead of describing the panel), or rhetorical superlatives without numbers ('the single biggest win', 'the most important part', 'the whole point'), "
+    "uses rhetorical 'always', 'never', or 'ever' for opinions or persuasion ('clean code always sells itself'), "
+    "opens with an importance announcement ('It's worth noting', 'Importantly', 'Crucially', 'At a high level', 'In essence', 'Fundamentally'), "
+    "uses ceremony connectors ('which is why'), "
+    "or opens a list with a colon count or vague quantifier before unnamed container words ('Two things to check:', 'A few notes:', 'Several points:'). "
+    "Clean exceptions: factual technical bounds, inventory limits, behavioral guarantees, and invariants ('only runs in CI', 'always writes UTF-8', 'never deletes tracked files', "
+    "'never clears a saved value', 'the only admin endpoint is /health'), and counts of named facts ('Four checks failed:', 'Two jobs timed out:').\n"
+    "minimizer: shrinks what it describes with padding words ('just', 'simply', 'merely', 'nothing but', 'and nothing else', 'little more than', 'gets no X at all, only Y'). "
+    "Clean exceptions: temporal 'just' ('just merged'), factual 'only' bounds, or 'not at all' answering a binary question."
+)
+
+# The run-result count example appears twice on purpose so the decision model
+# consistently treats plain test/build result counts as clean reports.
 DECISION = (
-    "The vocabulary in these examples never decides a case. A sentence whose job is to report — a "
-    "constraint, an instruction, an attribute, an API note, an operational label, a count of what a run "
-    "produced — is clean under devices 1 to 7 and 11 to 13 unless the device names framing that hides the "
-    "report; a count of what a run produced ('eight passed and one was skipped') is a report, not a "
-    "stance. Devices 8, 9 and 10 judge how a report is worded, so being a correct report is no defence "
-    "there. For a passive, a state verb or ownership language, ask who or what performs the step. When "
-    "that actor is a program, service, component or person other than the reader and the sentence does "
-    "not name it, or when a component is said to own, keep or stay instead of what it does, the target "
-    "is a problem. When the sentence names the actor, the actor is the reader or user, or the sentence "
-    "hands a person or agent a task, it is clean. Each device above states where its own boundary sits; "
-    "apply that boundary, not the vocabulary."
+    "The vocabulary in these examples never decides a case by itself. Apply each category's rule and clean "
+    "exceptions directly. Being an accurate technical statement is no defence when the sentence uses a flagged "
+    "wording defect outside its clean exceptions — including actorless passives, data moving without a named "
+    "program, stays/remains/retains in place of behavior, software ownership, descriptive preemptive contrasts "
+    "('shows A rather than B', 'uses X, not Y' for appearance), section-level tours ('this section describes'), "
+    "rhetorical questions answered in the same paragraph, importance openers, ceremony connectors ('which is why'), "
+    "or AI tics ('gated', 'gains', 'carries', non-literal 'names', 'leverages'). "
+    "A sentence is CLEAN when it avoids those defects or falls inside a stated clean exception: "
+    "a run-result count ('twelve passed and two were skipped'), a passive with a named actor ('by the formatter') "
+    "or reader/user actor, a static attribute ('is required', 'is open', 'is indexed by', 'is keyed to'), "
+    "a design decision with a named owner using 'deliberately', "
+    "plain 'keeps', a list-membership rule where items stay in a queue until moved, an imperative rule telling a "
+    "reader what to do instead of a mistake, a factual technical bound or invariant using 'only'/'always'/'never' "
+    "(provided it does not make data move without a named program), "
+    "a real scope/safety boundary, a measured difference, or a whole-document job statement."
 )
 
 STRICT = "Flag the target when the wording itself is the defect. " + DECISION
 
 FIXES = {
-    "subject": "name what the thing does, then what happened to it",
-    "writer": "say what happened and let the reader weigh it",
-    "claim": "state the claim; give a real contrast its own sentence",
-    "reader": "say what changed for the reader, then stop",
-    "shape": "cut to the fact; let the lengths vary with the difficulty",
+    "ai-tic": "replace overused phrasing with a plain verb or named condition",
+    "missing-actor": "name the program, check, or person performing the step",
+    "state-verb": "describe what the component does instead of a static state",
+    "ownership": "say what the component runs or manages instead of owns",
+    "intent": "describe concrete visual properties instead of intent",
+    "writer": "drop writer framing and state the fact directly",
+    "contrast": "state what it does; give a real difference its own sentence",
+    "verdict": "open with the fact instead of a verdict, metaphor, or heading fragment",
+    "furniture": "cut document narration, unrequested status metadata, or middle dots",
+    "emphasis": "drop unearned emphasis or name the items you are counting",
+    "minimizer": "cut minimizing words and describe what is there",
 }
 
 CRITERIA = {
-    "subject": "device 3, 7, 8, 9, 10, 13 or 14: intent on appearance, an abstract verb, a component made the actor of a task, state in place of behaviour, a subject followed by 'says so', a missing actor the reader needs, data moving with no named sender, or a component that gains what a change added",
-    "writer": "device 4: the writer's own certainty, candor or reading standing in the subject position",
-    "claim": "device 1, 11 or 12: a preemptive contrast, a formulaic affirmative and negative join, 'gate' jargon, a verdict announced before a colon, or a verdict or metaphor opener instead of facts",
-    "reader": "device 5, 6 or 15: unearned uniqueness, layout narration or page tours, unrequested draft metadata, unpinned source or date framing, a sentence repeating that a labeled plan/proposal/draft/RFC is unbuilt or proposed, items joined with middle dots, or a count or vague quantifier ('a few', 'several') before unnamed items",
-    "shape": "device 2: the sentence is padding because minimising words state nothing",
-    "none": "none of these; the sentence states a fact about the work plainly, even when it uses one of the example words",
+    "ai-tic": "overused LLM phrasing: gate/gated for a condition, gains for a change, non-literal 'carries' for data, non-literal 'names' as a verb for fields/labels/badges, X becomes Y rendering, reads/reviews as, leverages/utilises, or survives for a holding fact",
+    "missing-actor": "actorless passive voice (including clunky 'No X is Y'), data/keys/output moving without a named sender or writer ('leaves the host', 'travels', 'goes to a directory'), or a subject followed by 'says so'",
+    "state-verb": "a component, record, or value said to stay, remain, or retain something instead of describing what it does",
+    "ownership": "a software component said to own a task, state, or resource",
+    "intent": "deliberately, by design, or on purpose ascribed to visual appearance instead of concrete properties",
+    "writer": "writer certainty, candor, field-study words (evidence, observed, finding, inferred, proved, certainty, corroborate), performed doubt, or impression words (actually, feels, genuinely)",
+    "contrast": "preemptive contrast (rather than, instead of, X not Y without a needed scope/safety boundary) or formulaic affirmative/negative join",
+    "verdict": "verdict before a colon, metaphor/verdict opener, rhetorical question answered in the paragraph, or bold noun-phrase fragment ending in a period",
+    "furniture": "layout narration or page tours, unrequested draft metadata, unpinned branch/month framing, restated proposal status in a labeled RFC/plan, or unquoted prose middle-dot chains (not quoted UI button labels)",
+    "emphasis": "unearned uniqueness/superlatives, emphatic always/never, importance openers (worth noting, importantly, crucially, fundamentally), ceremony connectors (which is why), or empty count lead-ins (Two things:)",
+    "minimizer": "minimizing padding (just, simply, merely, nothing but, and nothing else, little more than, gets no X at all)",
+    "none": "none of these; the sentence states a fact, instruction, constraint, or static attribute plainly, even when it uses one of the example words in a clean exception",
 }
 
-FENCE = re.compile(r"^\s*(```|~~~)")
+FENCE_OPEN = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
 TABLE_SEPARATOR = re.compile(
     r"^\s*\|?\s*:?-{1,}:?\s*(?:\|\s*:?-{1,}:?\s*)+\|?\s*$"
     r"|^\s*\|\s*:?-{1,}:?\s*\|\s*$"
@@ -146,21 +193,87 @@ TABLE_SEPARATOR = re.compile(
 PIPE_ROW = re.compile(r"^\s*\|.+\|\s*$")
 LINE_RANGE_PART = re.compile(r"^(\d*)(?:([-:])(\d*))?$")
 ABBREVIATIONS = ("e.g.", "i.e.", "vs.", "etc.", "cf.", "no.", "fig.", "approx.")
-INLINE = [
-    (re.compile(r"`([^`]*)`"), r"\1"),
-    (re.compile(r"\*\*([^*]*)\*\*"), r"\1"),
-    (re.compile(r"(?<!\*)\*([^*]+)\*(?!\*)"), r"\1"),
-    (re.compile(r"!?\[([^\]]*)\]\([^)]*\)"), r"\1"),
-    (re.compile(r"(^|\s)[-*+]\s+"), r"\1"),
-    (re.compile(r"^\s*#{1,6}\s*"), ""),
-    (re.compile(r"^\s*>\s*"), ""),
-    (re.compile(r"^\s*\d+[.)]\s*"), ""),
+BLOCK_PREFIXES = [
+    (re.compile(r"^\s*(?:>\s*)+", re.MULTILINE), ""),
+    (re.compile(r"^\s*[-*+]\s+", re.MULTILINE), ""),
+    (re.compile(r"^\s*#{1,6}\s*", re.MULTILINE), ""),
+    (re.compile(r"^\s*\d+[.)]\s+", re.MULTILINE), ""),
 ]
+INLINE = [
+    (re.compile(r"\*\*((?:[^*]|\*(?!\*))+?)\*\*"), r"\1"),
+    (re.compile(r"(?<!\*)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\*)"), r"\1"),
+    (re.compile(r"!?\[([^\]]*)\]\([^)]*\)"), r"\1"),
+]
+SENTENCE_BOUNDARY = re.compile(
+    r"([.!?][\"'\u201d)\]*]*)\s+(?=[\"'\u201c(\[]*(?:[A-Z0-9$]|\u2026|\.\.\.))"
+)
+
+
+def _strip_code_spans(text: str) -> str:
+    """Unwrap CommonMark inline backtick code spans without mis-pairing unmatched runs."""
+    out: list[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        if text[i] != "`":
+            out.append(text[i])
+            i += 1
+            continue
+        j = i
+        while j < n and text[j] == "`":
+            j += 1
+        ticks = j - i
+        k = j
+        matched_end = -1
+        after_close = j
+        while k < n:
+            if text[k] == "`":
+                m = k
+                while m < n and text[m] == "`":
+                    m += 1
+                if m - k == ticks:
+                    matched_end = k
+                    after_close = m
+                    break
+                k = m
+            else:
+                k += 1
+        if matched_end == -1:
+            out.append(text[i:j])
+            i = j
+            continue
+        inner = text[j:matched_end]
+        if len(inner) >= 2 and inner[0] == " " and inner[-1] == " " and inner.strip(" "):
+            inner = inner[1:-1]
+        out.append(inner)
+        i = after_close
+    return "".join(out)
+
+
+def _parse_fence_open(line: str) -> tuple[str, int] | None:
+    """Return (fence_char, fence_len) when line opens a CommonMark fenced code block."""
+    match = FENCE_OPEN.match(line)
+    if not match:
+        return None
+    marker, info = match.groups()
+    fence_char = marker[0]
+    if fence_char == "`" and "`" in info:
+        return None
+    return fence_char, len(marker)
+
+
+def _is_fence_close(line: str, fence_char: str, fence_len: int) -> bool:
+    """True when line closes an open fenced code block."""
+    stripped = line.strip()
+    return len(stripped) >= fence_len and set(stripped) == {fence_char}
 
 
 def plain(markdown: str) -> str:
     """The sentence a reader sees, without the markdown that carried it."""
     out = markdown
+    for pattern, replacement in BLOCK_PREFIXES:
+        out = pattern.sub(replacement, out)
+    out = _strip_code_spans(out)
     for pattern, replacement in INLINE:
         out = pattern.sub(replacement, out)
     return re.sub(r"\s+", " ", out).strip()
@@ -248,7 +361,7 @@ def _parsed_blocks(text: str):
     n = len(lines)
     current: list[str] = []
     start = 0
-    in_fence = False
+    fence: tuple[str, int] | None = None
     in_table = False
     i = 0
 
@@ -270,13 +383,16 @@ def _parsed_blocks(text: str):
     while i < n:
         raw = lines[i]
         line_no = i + 1
-        if FENCE.match(raw):
-            yield from flush()
-            in_fence = not in_fence
-            in_table = False
+        if fence is not None:
+            if _is_fence_close(raw, fence[0], fence[1]):
+                fence = None
             i += 1
             continue
-        if in_fence:
+        opened = _parse_fence_open(raw)
+        if opened is not None:
+            yield from flush()
+            fence = opened
+            in_table = False
             i += 1
             continue
         stripped = raw.strip()
@@ -285,8 +401,14 @@ def _parsed_blocks(text: str):
             in_table = False
             i += 1
             continue
-        starts_block = bool(re.match(r"^(#{1,6}\s|[-*+]\s|\d+[.)]\s)", stripped))
-        if starts_block:
+        if re.match(r"^#{1,6}(?:\s|$)", stripped):
+            yield from flush()
+            in_table = False
+            yield line_no, line_no, "heading", raw
+            i += 1
+            continue
+        starts_list = bool(re.match(r"^(?:[-*+]\s|\d+[.)]\s)", stripped))
+        if starts_list:
             yield from flush()
             in_table = False
             start = line_no
@@ -343,8 +465,8 @@ def sentences(paragraph: str):
     guarded = flat
     for abbreviation in ABBREVIATIONS:
         guarded = guarded.replace(abbreviation, abbreviation.replace(".", "\u2024"))
-    parts = re.split(r"(?<=[.!?])\s+(?=[\"'\u201c(\[]?[A-Z0-9$])", guarded)
-    return [plain(p.replace("\u2024", ".")) for p in parts if plain(p).strip()]
+    parts = SENTENCE_BOUNDARY.sub(r"\1\n", guarded).split("\n")
+    return [p.replace("\u2024", ".").strip() for p in parts if p.strip()]
 
 
 def contextual_units(text: str):
@@ -399,15 +521,22 @@ def contextual_units(text: str):
             list_intro = previous if previous.endswith(":") else ""
         elif not is_list:
             list_intro = ""
+        stripped_block = block.lstrip()
+        for prefix_pat, _ in BLOCK_PREFIXES:
+            stripped_block = prefix_pat.sub("", stripped_block, count=1)
+        bold_lead_match = re.match(r"^\*\*((?:[^*]|\*(?!\*))+?[.!?])\*\*(?:\s|$)", stripped_block.lstrip())
+        bold_lead_plain = plain(bold_lead_match.group(1)) if bold_lead_match else ""
         for position_in_block, piece in enumerate(sentences(block)):
             position = paragraph.find(piece)
             offset = max(0, position - 400) if position >= 0 else 0
             excerpt = paragraph[offset : offset + 2000]
+            has_bold_lead = position_in_block == 0 and bool(bold_lead_plain) and piece == bold_lead_plain
             context = "\n".join(
                 part for part in (
                     f"Heading: {heading[:200]}" if heading else "",
                     f"List introduction: {list_intro[-600:]}" if list_intro else "",
                     f"Previous paragraph: {previous[-600:]}" if previous and previous != list_intro else "",
+                    "Lead-in: bold" if has_bold_lead else "",
                     f"Paragraph: {excerpt}",
                 ) if part
             )
@@ -416,7 +545,13 @@ def contextual_units(text: str):
         previous_was_list = is_list
 
 
-def units(text: str, line_ranges: list[tuple[int, int | None]] | None = None):
+def units(
+    text: str,
+    line_ranges: list[tuple[int, int | None]] | None = None,
+    *,
+    file: str = "<stdin>",
+    file_index: int = 0,
+):
     """Collect every sentence unit overlapping line_ranges with its Markdown context.
 
     Nothing is excluded by keyword filter. When line_ranges is given, the full
@@ -428,8 +563,40 @@ def units(text: str, line_ranges: list[tuple[int, int | None]] | None = None):
         end_line = line + block.count("\n")
         if not in_line_ranges(line, end_line, line_ranges):
             continue
-        collected.append({"offset": index, "line": line, "sentence": sentence, "context": context})
+        collected.append({
+            "file": file,
+            "file_index": file_index,
+            "offset": index,
+            "line": line,
+            "sentence": sentence,
+            "context": context,
+        })
     return collected
+
+
+def is_agent_env(env=None) -> bool:
+    """True when running inside a coding agent environment.
+
+    Checks explicit generic standards (`AI_AGENT`, `AGENT`) first—treating
+    `"0"` and `"false"` as explicit opt-outs—then known coding-agent variables.
+    """
+    environ = os.environ if env is None else env
+    for key in ("AI_AGENT", "AGENT"):
+        val = (environ.get(key) or "").strip().lower()
+        if val:
+            return val not in ("0", "false")
+    return any(bool((environ.get(key) or "").strip()) for key in AGENT_ENV_VARS)
+
+
+def use_color(*, as_json: bool = False, stream=None, env=None) -> bool:
+    """True when ANSI styling should be emitted on stdout."""
+    if as_json:
+        return False
+    environ = os.environ if env is None else env
+    if environ.get("NO_COLOR"):
+        return False
+    out = sys.stdout if stream is None else stream
+    return bool(hasattr(out, "isatty") and out.isatty())
 
 
 def parse_line_ranges(specs: list[str]) -> list[tuple[int, int | None]]:
@@ -587,44 +754,103 @@ def score_items(items, model: str, key: str, timeout: float = 60.0):
     return answers, cost, errors
 
 
-def report(findings, *, as_json, elapsed_ms, cost, checked, scored, model, line_ranges=None):
+def report(
+    flagged,
+    *,
+    as_json: bool,
+    elapsed_ms: int,
+    cost: float,
+    checked: int,
+    scored: int,
+    model: str,
+    files: list[str],
+    line_ranges=None,
+    verbose: bool = False,
+    agent_env: bool | None = None,
+    color: bool | None = None,
+):
+    complete = scored == checked
     if as_json:
         payload = {
-            "findings": [
-                {
-                    "line": f["line"],
-                    "sentence": f["sentence"],
-                    "problem": f["problem"],
-                    "confidence": round(f["confidence"], 2),
-                    "fix": FIXES[f["problem"]],
-                }
-                for f in findings
-            ],
+            "ok": complete and not flagged,
+            "complete": complete,
+            "files": files,
             "checked": checked,
             "scored": scored,
-            "model": model,
-            "costUsd": round(cost, 7),
-            "elapsedMs": elapsed_ms,
+            "items": [
+                {
+                    "file": f["file"],
+                    "line": f["line"],
+                    "sentence": f["sentence"],
+                    "category": f["category"],
+                    "confidence": round(f["confidence"], 2),
+                    "hint": FIXES[f["category"]],
+                }
+                for f in flagged
+            ],
+            "meta": {
+                "model": model,
+                "elapsedMs": elapsed_ms,
+                "costUsd": round(cost, 7),
+            },
         }
         if line_ranges:
-            payload["lines"] = format_line_ranges(line_ranges)
+            payload = {
+                "ok": payload["ok"],
+                "complete": payload["complete"],
+                "files": payload["files"],
+                "lines": format_line_ranges(line_ranges),
+                "checked": payload["checked"],
+                "scored": payload["scored"],
+                "items": payload["items"],
+                "meta": payload["meta"],
+            }
         print(json.dumps(payload, indent=2))
         return
-    scope = f", lines {format_line_ranges(line_ranges)}" if line_ranges else ""
-    coverage = f"{checked} sentences scored" if scored == checked else f"{scored}/{checked} sentences scored"
-    if not findings:
-        if scored == checked:
-            print(f"voicecheck: clean ({coverage}{scope}, {elapsed_ms} ms, ${cost:.6f})")
-        else:
-            print(f"voicecheck: incomplete ({coverage}{scope}, {elapsed_ms} ms, ${cost:.6f})")
-        return
-    print(f"voicecheck: {len(findings)} finding(s) in {coverage}{scope}")
-    print("  Judge each finding against the agent-voice standard.\n")
-    for f in findings:
-        print(f'  line {f["line"]}  {f["problem"]} ({f["confidence"]:.2f})')
-        print(f'    {f["sentence"]}')
-        print(f'    fix: {FIXES[f["problem"]]}\n')
-    print(f"  {elapsed_ms} ms, ${cost:.6f}, model {model}")
+
+    is_agent = is_agent_env() if agent_env is None else agent_env
+    show_hints = verbose or not is_agent
+    styled = use_color(as_json=False) if color is None else color
+
+    def fmt_bold(s: str) -> str:
+        return f"\x1b[1m{s}\x1b[0m" if styled else s
+
+    def fmt_cat(s: str) -> str:
+        return f"\x1b[33m{s}\x1b[0m" if styled else s
+
+    def fmt_dim(s: str) -> str:
+        return f"\x1b[2m{s}\x1b[0m" if styled else s
+
+    scope_parts: list[str] = []
+    if complete:
+        unit_word = "sentence" if checked == 1 else "sentences"
+        scope_parts.append(f"{checked} {unit_word}")
+    else:
+        scope_parts.append(f"{scored}/{checked} sentences scored")
+    if len(files) > 1:
+        scope_parts[0] += f" across {len(files)} files"
+    if line_ranges:
+        scope_parts.append(f"lines {format_line_ranges(line_ranges)}")
+    if not complete:
+        scope_parts.append("incomplete")
+    scope = ", ".join(scope_parts)
+
+    for item in flagged:
+        loc = f"line {item['line']}" if item["file"] == "<stdin>" else f"{item['file']}:{item['line']}"
+        prob = f"{item['confidence']:.2f}"
+        print(f"{fmt_bold(loc)}  {fmt_cat(item['category'])}  {fmt_dim(prob)}")
+        print(f"  {item['sentence']}")
+        if show_hints:
+            print(f"  {fmt_dim(FIXES[item['category']])}")
+        print()
+
+    if not flagged and complete:
+        summary = f"clean ({scope})"
+    else:
+        summary = f"{len(flagged)} flagged ({scope})"
+    print(fmt_dim(summary))
+    if verbose:
+        print(fmt_dim(f"{elapsed_ms} ms, ${cost:.6f}, {model}"))
 
 
 def selftest(model: str, key: str) -> int:
@@ -655,7 +881,7 @@ def selftest(model: str, key: str) -> int:
     flagged_clean = sum(1 for _, _, flagged, _, _ in clean if flagged)
     for score, family, flagged, flag, sentence in sorted(scored, key=lambda x: -x[0]):
         mark = "flag" if flagged else "    "
-        print(f"{mark} want={flag} p={score:.2f} fam={family:7}  {sentence[:70]}")
+        print(f"{mark} want={flag} p={score:.2f} cat={family:13}  {sentence[:70]}")
     worst_violation = min(score for score, _, _, _, _ in violations)
     best_clean = max(score for score, _, _, _, _ in clean)
     ranked_apart = worst_violation > best_clean
@@ -663,7 +889,7 @@ def selftest(model: str, key: str) -> int:
           f"sentences flagged at {DEFAULT_THRESHOLD} (classified-only), {elapsed_ms} ms, ${cost:.6f}")
     print(f"every violation ranks above every clean sentence: {ranked_apart} "
           f"(lowest violation {worst_violation:.2f} vs highest clean {best_clean:.2f})")
-    return 0 if caught == len(violations) else 1
+    return 0 if caught == len(violations) and flagged_clean == 0 else 1
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -673,11 +899,12 @@ def build_parser() -> argparse.ArgumentParser:
         epilog=(
             "Examples:\n"
             "  voicecheck draft.md\n"
+            "  voicecheck README.md docs/design.md\n"
+            "  voicecheck --sort line draft.md\n"
             "  voicecheck --lines 120-160 draft.md\n"
-            "  voicecheck --lines 40- draft.md\n"
             "  voicecheck --lines 10-20,120-160 draft.md\n"
             "  git log -1 --format=%B | voicecheck -\n\n"
-            "Exit codes: 0 clean, 1 findings, 2 error or incomplete scoring."
+            "Exit codes: 0 clean, 1 flagged, 2 error or incomplete scoring."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -697,6 +924,18 @@ def build_parser() -> argparse.ArgumentParser:
             "(':' also works in place of '-'); comma-separated or repeatable."
         ),
     )
+    parser.add_argument(
+        "--sort",
+        choices=("confidence", "line"),
+        default="confidence",
+        help="Order flagged items by highest probability first (default) or file/line order.",
+    )
+    parser.add_argument(
+        "-v",
+        "--verbose",
+        action="store_true",
+        help="Always include per-item hints (even in agent environments) and print timing/cost telemetry.",
+    )
     parser.add_argument("--json", action="store_true", help="Print machine-readable JSON output.")
     parser.add_argument("--quiet", action="store_true", help="Suppress the report; rely on the exit code.")
     parser.add_argument(
@@ -708,7 +947,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--selftest",
         action="store_true",
-        help="Check model recall against evals/fixtures.jsonl (requires AI_GATEWAY_API_KEY).",
+        help="Check model recall and precision against evals/fixtures.jsonl (requires AI_GATEWAY_API_KEY).",
     )
     return parser
 
@@ -740,44 +979,50 @@ def main(argv: list[str]) -> int:
         print("voicecheck: --lines takes one file or stdin", file=sys.stderr)
         return 2
 
+    sources: list[tuple[str, str]] = []
     if paths and paths[0] == "-":
-        text = sys.stdin.read()
-        source = "<stdin>"
+        sources.append(("<stdin>", sys.stdin.read()))
     elif paths:
         try:
-            contents = []
             for path in paths:
                 with open(path, encoding="utf-8") as source_file:
-                    contents.append(source_file.read())
-            text = "\n".join(contents)
+                    sources.append((path, source_file.read()))
         except OSError as error:
             print(f"voicecheck: cannot read {error.filename}", file=sys.stderr)
             return 2
-        source = paths[0]
     else:
         if sys.stdin.isatty():
             print(__doc__.strip().splitlines()[0], file=sys.stderr)
-            print("usage: voicecheck [--lines RANGE] [--json] [FILE ...]  (or pipe text in; --help for options)", file=sys.stderr)
+            print(
+                "usage: voicecheck [--lines RANGE] [--sort confidence|line] [-v] [--json] [FILE ...]  "
+                "(or pipe text in; --help for options)",
+                file=sys.stderr,
+            )
             return 2
-        text = sys.stdin.read()
-        source = "<stdin>"
+        sources.append(("<stdin>", sys.stdin.read()))
 
     if not key:
         print("voicecheck: needs AI_GATEWAY_API_KEY", file=sys.stderr)
         return 2
 
-    items = units(text, line_ranges=line_ranges)
+    items = []
+    for file_index, (source_name, source_text) in enumerate(sources):
+        items.extend(units(source_text, line_ranges=line_ranges, file=source_name, file_index=file_index))
+    files = [name for name, _ in sources]
+
     started = time.monotonic()
     checked = len(items)
     cost = 0.0
     scored = 0
-    findings = []
+    flagged = []
     notes: list[str] = []
 
     if items:
+        total_batches = (len(items) + BATCH_SIZE - 1) // BATCH_SIZE
         answers, cost, errors = score_items(items, parsed.model, key, timeout=60)
         if errors:
-            notes.append(f"model pass failed ({errors[0]})")
+            unit_word = "batch" if total_batches == 1 else "batches"
+            notes.append(f"{len(errors)} of {total_batches} {unit_word} failed ({errors[0]})")
         missing = 0
         for index, item in enumerate(items):
             answer = answers.get(f"g{index}") or {}
@@ -789,11 +1034,14 @@ def main(argv: list[str]) -> int:
             scored += 1
             if score < DEFAULT_THRESHOLD:
                 continue
-            family = (answers.get(f"f{index}") or {}).get("choice") or "none"
-            if family not in FIXES:
+            category = (answers.get(f"f{index}") or {}).get("choice") or "none"
+            if category not in FIXES:
                 continue
-            findings.append({**item, "problem": family, "confidence": score})
-        findings.sort(key=lambda f: (-f["confidence"], f["line"], f["offset"]))
+            flagged.append({**item, "category": category, "confidence": score})
+        if parsed.sort == "line":
+            flagged.sort(key=lambda f: (f["file_index"], f["line"], f["offset"]))
+        else:
+            flagged.sort(key=lambda f: (-f["confidence"], f["file_index"], f["line"], f["offset"]))
         if missing and not errors:
             notes.append(f"model response omitted scores for {missing} sentence(s)")
 
@@ -804,21 +1052,20 @@ def main(argv: list[str]) -> int:
     incomplete = scored < checked
     if not parsed.quiet:
         report(
-            findings,
+            flagged,
             as_json=parsed.json,
             elapsed_ms=elapsed_ms,
             cost=cost,
             checked=checked,
             scored=scored,
             model=parsed.model,
+            files=files,
             line_ranges=line_ranges,
+            verbose=parsed.verbose,
         )
-        if not parsed.json and findings:
-            scope = f" (lines {format_line_ranges(line_ranges)})" if line_ranges else ""
-            print(f"  in {source}{scope}")
     if incomplete:
         return 2
-    return 1 if findings else 0
+    return 1 if flagged else 0
 
 
 if __name__ == "__main__":

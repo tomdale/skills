@@ -41,8 +41,11 @@ it is.
 Use a plain verb. Flag nonliteral uses of "carry"; allow a person or thing
 physically carrying an object. Flag unusual uses of "name" as a verb, while
 keeping literal naming instructions. Describe what a software component does
-instead of saying it owns a task or resource. Describe actions instead of saying
-something stays or remains a trait or place, or retains data. Preserve timing,
+instead of saying it owns a task or resource; keep possessive "its own",
+`-owned` classifiers ("a user-owned directory"), and tasks handed to a person or
+agent ("the worker owns the merge"). Describe actions instead of saying a
+component stays, remains, or retains data; keep list-membership rules ("messages
+stay in the inbox") and imperatives ("Stay read-only"). Preserve timing,
 safety, and other operational details when rewriting. "Surface" and "expose"
 are acceptable when their meaning is clear.
 
@@ -52,7 +55,7 @@ are acceptable when their meaning is clear.
 | "names" for a field, header, variable | says, shows, gives, calls it |
 | "X becomes Y" for rendering | the renderer draws X as Y |
 | "X reads as Y" (any tense, any subject) | who took X for Y and what they did: the check treated X as Y, the reviewer took X for Y; or what X did |
-| "X gains Y" for what a change added | the release adds Y to X; X has Y; X now shows Y |
+| "X gains Y" for what a change added (keep for a person gaining access or a skill, and "gains in throughput") | the release adds Y to X; X has Y; X now shows Y |
 | "leverages", "utilises" | uses |
 | "gated on" a check, a review, a flag | the condition it waits for, the person who decides |
 | "X survives" for a fact that still holds | what the code, test or command does |
@@ -74,6 +77,15 @@ are acceptable when their meaning is clear.
 
 Where a test, a step, or publication waits for something, name the person or the
 condition it waits for. Keep "gate" for a fence or a door you can open.
+
+Name the program, command, or person that moves data. Sentences that make data,
+keys, or output the subject of a motion verb ("records leave the server",
+"credentials never travel off the host", "logs go to var/log/") hide what sends
+or writes them. Established protocol terms ("the request times out", "the packet
+is dropped") state the fact directly.
+
+- Wrong: `Credentials never travel off the host.`
+- Right: `The CLI stores credentials on the host and sends only the request body to the API.`
 
 Delete openers whose job is to announce importance: "It's worth noting",
 "Importantly", "Crucially", "At a high level", "In essence", "Fundamentally".
@@ -158,10 +170,18 @@ State each fact once. Cut sentences that repeat what the title or an earlier
 sentence already said. State the claim. A correction of an objection nobody
 raised is not a fact, and a bold noun phrase ending in a period is a heading
 pretending to be a sentence. A clause that announces its verdict and stops at a
-colon is that same heading. Do not open a section by repeating its heading. Flag
-passive voice and name the actor where it can be identified. State the behavior
-positively when a negative adds no necessary distinction. Keep safety warnings
-and other facts the reader needs when rewriting an "X, not Y" contrast.
+colon is that same heading, and a metaphor or verdict opener ("Every fallback is
+a bet against the network", "This patch is the day the scheduler stops guessing")
+stalls the reader before naming what happened. Do not open a section
+by repeating its heading. Flag actorless passive voice—including "No X is Y"
+constructions such as "No vendor code is bundled"—and name the actor. Keep a
+passive when the sentence names the actor ("output is trimmed by the formatter"),
+when the reader or user is the actor ("when the flag is passed"), when counting
+run results ("eight passed and one was skipped"), or when stating a static
+attribute ("the field is required", "only port 443 is open", "each cache entry
+is keyed to its request hash"). State the behavior positively when a negative adds no
+necessary distinction. Keep safety warnings and other facts the reader needs
+when rewriting an "X, not Y" contrast.
 
 - Wrong: `A stage nobody has reached yet says Not started rather than Blocked.`
 - Right: `A stage nobody has reached says Not started.`
@@ -264,11 +284,12 @@ separate sentence. Let the hard part of the subject produce the long sentence.
 
 ## In a chat reply
 
-Lead with the answer. Three sentences need no headings, no restatement of the
-question, and no summary of what you are about to say. Say what you ran and what
-it printed, then what you left undone. When a structured component says it
-better, hand the table, the diff, or the log to the component and keep the prose
-to what the reader cannot see in it.
+The standard applies to chat replies; skip `voicecheck` for in-session replies
+to avoid extra latency. Lead with the answer. Three sentences need no headings,
+no restatement of the question, and no summary of what you are about to say. Say
+what you ran and what it printed, then what you left undone. When a structured
+component says it better, hand the table, the diff, or the log to the component
+and keep the prose to what the reader cannot see in it.
 
 ## Reviewing someone else's prose
 
@@ -283,14 +304,16 @@ in several passes than in one rewrite.
    or external artifact (document, Notion page, Google Doc, README, proposal,
    design doc, review write-up, PR description, commit message, or skill or
    instruction text), or pipe text to `voicecheck -`. Replies written inside a
-   session need no check. `voicecheck` sends every sentence with its Markdown
-   context to a decision model and prints every classified finding at or above
-   its threshold, ranked by confidence; it requires `AI_GATEWAY_API_KEY` and
-   exits 2 when the key is missing or scoring is incomplete. Use `--lines RANGE`
-   (for example `--lines 120-160` or `--lines 40-`) to check an edited section
-   of a long file while preserving surrounding Markdown context, `--json` for
-   machine-readable output, and `--help` for all options. Expect false alarms
-   and judge every reported finding against this standard.
+   session need no check. `voicecheck` parses each file independently, sends
+   every sentence with its Markdown context to a decision model, and prints
+   flagged sentences ranked by confidence (or document order with `--sort line`);
+   it requires `AI_GATEWAY_API_KEY` and exits 2 when the key is missing or
+   scoring is incomplete. Use `--lines RANGE` (for example `--lines 120-160` or
+   `--lines 40-`) to check an edited section of a long file while preserving
+   surrounding Markdown context, `-v` for per-item hints and timing/cost
+   telemetry, `--json` for machine-readable output, and `--help` for all
+   options. Expect false alarms and judge every flagged sentence against this
+   standard.
 2. Change a sentence only where the flagged word states nothing. "no frames were
    measured", "the stage has not started" and "this path runs only in tests"
    keep their words. Then read for what no checker sees: whether two sentences
@@ -303,8 +326,12 @@ in several passes than in one rewrite.
    statements below apply to every sentence whether or not a checker flags it.
 
 The words and shapes this standard flags include `rather than`, `instead of`,
-`X, not Y`, `carry`, unusual `name` verbs, a component `owns`, `stay`, `remain`,
-`retain`, `gate`, `gated`, `survives`, draft bylines, middle dots, `says so`,
-passive constructions, `reads as`, `gains`, `actually`, `evidence`, `observed`,
-`finding`, `inferred`, `certainty`, `honest`, `candid`, `frank`, `transparent`,
-and count lead-ins that end in a colon ("Two things:").
+`X, not Y`, `carry`, unusual `name` verbs, `leverages`, `utilises`, a component
+`owns`, `stay`, `remain`, `retain`, `gate`, `gated`, `survives`, data moving
+without a named program, draft bylines, middle dots, `says so`, actorless
+passive constructions, `reads as`, `gains`, `actually`, `feels`, `genuinely`,
+importance openers (`It's worth noting`, `Importantly`, `Crucially`),
+`evidence`, `observed`, `finding`, `inferred`, `proved`, `certainty`,
+`corroborate`, `honest`, `candid`, `frank`, `transparent`, verdict/metaphor
+openers, bold-fragment lead-ins, and count lead-ins that end in a colon
+("Two things:").

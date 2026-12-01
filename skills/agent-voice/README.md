@@ -69,7 +69,7 @@ Coding agents invoke `scripts/voicecheck` directly from the installed skill dire
 
 ### Apply automatically on docs and PRs
 
-Optional, helpful if you have many skills installed—add one line to your global `AGENTS.md` or `CLAUDE.md` so the agent fires `agent-voice` on incidental docs and commits without running `voicecheck` on chat replies:
+Optional, helpful if you have many skills installed—add one line to your global `AGENTS.md` or `CLAUDE.md` so the agent applies `agent-voice` on incidental docs and commits without running `voicecheck` on chat replies:
 
 ```markdown
 Before writing prose for a file or external artifact (docs, READMEs, PRs,
@@ -82,12 +82,16 @@ commits, or agent instructions), read the `agent-voice` skill and run its
 Invoke `scripts/voicecheck` from the skill directory, or `voicecheck` if symlinked onto your `PATH`:
 
 ```sh
-# Full file
-voicecheck README.md
+# One or more files (parsed independently with clickable path:line locations)
+voicecheck README.md docs/design.md
 
 # Edited slice only (full file still parsed for Markdown context)
 voicecheck --lines 120-160 docs/design.md
 voicecheck --lines 10-20,120-160 docs/design.md
+
+# Order by file/line instead of probability, or include hints and timing telemetry
+voicecheck --sort line draft.md
+voicecheck -v draft.md
 
 # Piped text, such as a commit message
 git log -1 --format=%B | voicecheck -
@@ -98,32 +102,32 @@ voicecheck --quiet draft.md
 voicecheck --model openai/gpt-6-luna-decisions draft.md
 ```
 
-`--lines` accepts `START-END`, `START-`, `:END`, or a single `LINE` (`:` works in place of `-`), comma-separated or repeated, on one file or stdin. Without `--lines`, `voicecheck` concatenates multiple files and labels the output with the first file's path.
+`--lines` accepts `START-END`, `START-`, `:END`, or a single `LINE` (`:` works in place of `-`), comma-separated or repeated, on one file or stdin. When running inside a coding agent environment (`AI_AGENT`, `AGENT`, `PI_CODING_AGENT`, `CLAUDECODE`, `CODEX_THREAD_ID`, and similar variables), `voicecheck` omits per-item hint lines to save context tokens; pass `-v` to include hints and timing/cost telemetry, or set `AI_AGENT=0` to opt out.
 
 Sample output:
 
 ```text
-voicecheck: 2 finding(s) in 2 sentences scored
-  Judge each finding against the agent-voice standard.
+docs/design.md:1  intent  0.99
+  It is deliberately quieter than the card.
+  describe concrete visual properties instead of intent
 
-  line 1  subject (0.97)
-    It is deliberately quieter than the card.
-    fix: name what the thing does, then what happened to it
+docs/design.md:5  ai-tic  0.99
+  The launch is gated on approval.
+  replace overused phrasing with a plain verb or named condition
 
-  line 1  claim (0.72)
-    A stage nobody has reached yet says Not started rather than Blocked.
-    fix: state the claim; give a real contrast its own sentence
+docs/design.md:3  contrast  0.98
+  A stage nobody has reached yet says Not started rather than Blocked.
+  state what it does; give a real difference its own sentence
 
-  357 ms, $0.000290, model openai/gpt-6-luna-decisions
-  in <stdin>
+3 flagged (3 sentences)
 ```
 
-`voicecheck` sorts results from highest to lowest model probability and points each line number at the start of its Markdown block (or the exact row for a table cell).
+`voicecheck` sorts results from highest to lowest model probability by default (`--sort line` switches to file/line order) and points each line number at the start of its Markdown block (or the exact row for a table cell). On a TTY without `NO_COLOR`, it adds subtle ANSI styling; when piped, it prints plain text.
 
 | Exit code | Meaning |
 | --- | --- |
-| `0` | Scored every sentence in range; none hit `0.6` with a named family. |
-| `1` | One or more sentences hit `0.6` with a named family. |
+| `0` | Scored every sentence in range; none hit `0.6` with a named category. |
+| `1` | One or more sentences hit `0.6` with a named category. |
 | `2` | Bad flags or line range, unreadable input, missing `AI_GATEWAY_API_KEY`, or incomplete scoring. |
 
 ### The two-step pass
@@ -133,22 +137,44 @@ voicecheck: 2 finding(s) in 2 sentences scored
 
 ## Under the hood
 
-### Five structural habits
+### Eleven diagnostic categories
 
-The standard groups recurring structural defects into five families:
+`SKILL.md` organizes the standard around five writing principles; `voicecheck` classifies flagged sentences into eleven specific categories so each hint matches the sentence:
 
-| Family | What it catches | Telltale phrasing |
+| Category | What it catches | Telltale phrasing |
 | --- | --- | --- |
-| `subject` | Missing actors, state verbs (`remains`, `retains`, `stays`), software ownership, vague verbs (`carries`, `gains`, `reads as`), intent on appearance | `The pane gains Overview.` |
-| `writer` | Writer confidence, candor, or process ahead of the fact | `Three honest caveats…` / `Observed:` |
-| `claim` | Preemptive contrasts, colon verdicts, `gate`/`gated` jargon, bold-fragment headings | `Not started rather than Blocked.` / `The result holds: five tests passed.` / `**The one question.**` |
-| `reader` | Layout tours, unrequested draft metadata, middle dots, unearned uniqueness, empty count lead-ins | `This section describes…` / `Two things:` |
-| `shape` | Minimizers (`just`, `simply`, `nothing but`) and uniform sentence cadence | `A row gets no outline at all, only a little padding.` |
+| `ai-tic` | Overused synthetic verbs and jargon | `The launch is gated on approval.` / `The pane gains Overview.` |
+| `missing-actor` | Actorless passives, data moving without a named sender, `says so` | `No vendor code is bundled.` / `Output goes to out/.` |
+| `state-verb` | `stays`, `remains`, or `retains` in place of component behavior | `The core stays on loopback.` |
+| `ownership` | Software component said to `own` a task or resource | `The plugin owns deletion.` |
+| `intent` | `deliberately` or `on purpose` attached to visual appearance | `It is deliberately quieter than the card.` |
+| `writer` | Writer certainty, candor, field-study words, performed doubt, impression words | `Observed:` / `Three honest caveats…` |
+| `contrast` | Preemptive contrasts and formulaic negative joins | `Not started rather than Blocked.` |
+| `verdict` | Colon verdicts, metaphor openers, answered rhetorical questions, bold-fragment headings | `The result holds: five tests passed.` / `**The one question.**` |
+| `furniture` | Layout tours, unrequested draft metadata, unpinned dates, prose middle dots | `This section describes…` / `Status: draft · 2026-11-09` |
+| `emphasis` | Unearned uniqueness, importance openers, ceremony connectors, empty count lead-ins | `Importantly,…` / `Two things:` |
+| `minimizer` | Minimizing padding | `A row gets no outline at all, only a little padding.` |
 
 ### Full-sentence scoring with Markdown context
 
 `voicecheck` sends every sentence in range to `openai/gpt-6-luna-decisions` on Vercel AI Gateway's `/v1/evaluate` endpoint without filtering through keyword regexes first. Keyword rules miss defects written in ordinary vocabulary and over-flag technical uses of words like `only` or `remains`.
 
-The parser splits Markdown into headings, paragraphs, list items, and individual table cells while skipping fenced code blocks and separator rows. Every sentence reaches the model alongside bounded context—its heading, list introduction, previous paragraph, and current paragraph, or its heading, table headers, and row for a table cell—in batches of up to 24 sentences across up to 4 concurrent requests. Passing `--lines RANGE` parses the full file first to preserve that surrounding context while scoring only your edit.
+The parser splits Markdown into headings, paragraphs, list items, and individual table cells while skipping CommonMark fenced code blocks and table separator rows. Every sentence reaches the model alongside bounded context—its heading, list introduction, previous paragraph, bold lead-in marker, and current paragraph, or its heading, table headers, and row for a table cell—in batches of up to 24 sentences across up to 4 concurrent requests. Passing `--lines RANGE` parses the full file first to preserve that surrounding context while scoring only your edit.
 
-`voicecheck` prints a sentence when its problem probability reaches at least `0.6` and the model assigns one of the five families, and drops unclassified results.
+`voicecheck` prints a sentence when its problem probability reaches at least `0.6` and the model assigns one of the eleven categories, and drops unclassified results.
+
+## Evals
+
+Three public JSONL datasets under [`scripts/evals/`](scripts/evals/README.md) measure `voicecheck` with zero verbatim overlap against its prompt:
+
+| Suite | Size | Scope | Score at `0.6` |
+| --- | ---: | --- | --- |
+| `fixtures.jsonl` (`voicecheck --selftest`) | 115 | All 11 categories, hard negatives, headings, table cells | `62/62` recall, `0/53` clean false positives |
+| `corpus.jsonl` (`scripts/evals/run.py`) | 687 | 12 personal + 7 external OSS repos, max 8 rows/file | `0.74` F1 (`0.66` prec, `0.83` rec, `0.90` acc) |
+| `heldout.jsonl` (`scripts/evals/run.py --heldout`) | 69 | Frozen, file-disjoint split (70% external OSS across 8 repos) | `0.88` F1 (`0.95` prec, `0.83` rec, `0.93` acc) |
+
+```sh
+scripts/voicecheck --selftest
+scripts/evals/run.py
+scripts/evals/run.py --heldout --threshold 0.6
+```
