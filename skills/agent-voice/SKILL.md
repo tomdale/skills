@@ -154,25 +154,14 @@ subject followed by "says so"; identify the actual message or behavior.
 
 ## One claim per sentence
 
-State each fact once. A sentence that repeats what the title, the opening
-sentence, or an earlier sentence already said adds no claim, even when it widens
-the wording. A statement about a whole covers its parts, so a sentence that says
-the parts have the same status repeats it. A fact that a later section states
-belongs to that section; the opening does not summarize it unless the reader asked
-for a summary. Keep the first statement and cut the others.
-
-- Wrong: `This PR renames the flag. The flag is renamed from --fast to --quick. After this change, --fast no longer exists.`
-- Right: `This PR renames --fast to --quick.`
-- Wrong: `This release adds the export command. The command's flags and output format are new.`
-- Right: `This release adds the export command.`
-
-State the claim. A correction of an objection nobody raised is not a fact, and a
-bold noun phrase ending in a period is a heading pretending to be a sentence. A
-clause that announces its verdict and stops at a colon is that same heading. Do
-not open a section by repeating its heading. Flag passive voice and name the
-actor where it can be identified. State the behavior positively when a negative
-adds no necessary distinction. Keep safety warnings and other facts the reader
-needs when rewriting an "X, not Y" contrast.
+State each fact once. Cut sentences that repeat what the title or an earlier
+sentence already said. State the claim. A correction of an objection nobody
+raised is not a fact, and a bold noun phrase ending in a period is a heading
+pretending to be a sentence. A clause that announces its verdict and stops at a
+colon is that same heading. Do not open a section by repeating its heading. Flag
+passive voice and name the actor where it can be identified. State the behavior
+positively when a negative adds no necessary distinction. Keep safety warnings
+and other facts the reader needs when rewriting an "X, not Y" contrast.
 
 - Wrong: `A stage nobody has reached yet says Not started rather than Blocked.`
 - Right: `A stage nobody has reached says Not started.`
@@ -206,27 +195,10 @@ recommendation.
 - Right: `A reply should get as much care as the recap card that ends a turn. Every section flips between the current output and the proposal.`
 
 "This page shows", "the three switches at the top", "in the order a reply tends
-to use them" and "this section describes" spend words telling the reader about
-the page they are already looking at. Describe structure where a person could
-not find a part without help. A sentence that locates a part the headings
-already show ("The glossary closes the handbook.") routes no one; cut it. A
-sentence about the document earns its place when it says what the document
-proposes, decides, or records: "This RFC proposes a queue migration." It gives
-the document's job, which no other sentence does. The opening gives that job and
-the reading route; the sections state what the document says, so the opening
-does not preview them.
-
-A reading route sends each kind of reader to the parts they need and tells the
-others what to skip: "On-call engineers need Paging and
-Escalation; new hires also read Tooling." Keep one when the document serves
-more than one audience. Before you keep it, compare it with the headings. A
-route that lists some of the reference parts a builder works from (commands,
-formats, errors) and omits another sends that reader past it.
-
-- Wrong: `The handbook has five chapters. Chapter 5 covers escalation, and the index closes the book.`
-- Right: `On-call engineers need Paging and Escalation; new hires also read Tooling.`
-- Wrong: `Integrators need Endpoints and Rollout.` (the document also has Webhook payloads and Errors)
-- Right: `Integrators need Endpoints, Webhook payloads, Errors, and Rollout.`
+to use them", "this section describes", and "the glossary closes the handbook"
+tell the reader what the page or headings already show; cut them. Keep sentences
+that state the document's job ("This RFC proposes a queue migration.") or route
+each audience to the sections it needs.
 
 A count in front of a list ("Two things I'd like from you:", "A few notes:")
 tells the reader how many items follow. That earns its words only where the
@@ -249,25 +221,16 @@ how many questions to answer.
 - Wrong: `Two things I'd like from you:` over two bullets, the second holding three questions.
 - Right: `Which option do you prefer? I'd also like to know why previews share the production database and credentials, and whether anyone still deploys previews against production data.`
 
-A status, date, author, owner, or revision line about the draft itself appears
-when a person asks for it. The same holds for a sentence that says which sources
-the draft describes or when its facts were true ("Details reflect the `main`
-branch in March"). A branch moves and a month pins nothing, so give a release or
-commit the reader can check, or cut the sentence. A document that calls itself a
-plan, proposal, draft, or RFC has already said its status. A later sentence that
-says nothing in it exists yet, or that its parts are only proposals, repeats that
-word. Cut such a sentence; merging it into another keeps the repetition. Keep a
-status that adds a fact the label lacks. Write items as prose instead of joining
-them with middle dots.
+A status, date, author, owner, or revision line about the draft appears only
+when a person asks for it. Cut any sentence stating when facts were true or which
+source they reflect unless it pins a release, export, or commit the reader can
+check (such as `v2.3`; cut `main` in March or "in October"). A document labeled
+a plan, proposal, draft, or RFC has already stated its status; cut sentences
+that repeat that its contents are unbuilt or proposed, and keep only facts the
+label lacks. Write items as prose instead of joining them with middle dots.
 
 - Wrong: `Status: draft · three tests · four files`
 - Right: `The draft covers three tests across four files.`
-- Wrong: `This plan proposes moving the database in Q3. Nothing in it has happened yet, and every step below is only a proposal.`
-- Right: `This plan proposes moving the database in Q3.`
-- Keep: `Phase 1 shipped in March.` and `Dates below are targets.` The label "plan" says neither.
-- Wrong: `Figures here come from the production dashboard as of last quarter.`
-- Right: `Figures are from dashboard export 2291.` when the reader can fetch that export; otherwise delete it.
-- Keep: `This guide covers v2.3.` A reader checks that against the version they run.
 
 "the one", "the only", "the most important thing", "the whole point" and "never",
 "always" and "ever" used for emphasis claim a set has one member. Show the set or
