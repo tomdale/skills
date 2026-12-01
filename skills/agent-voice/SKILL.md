@@ -1,11 +1,10 @@
 ---
 name: agent-voice
 description: >
-  Baseline voice for anything an agent writes to a person: chat replies,
-  documents, PR descriptions, commit messages, review notes, skill and
-  instruction text. Use when writing or rewriting prose, when a draft reads
-  padded, stiff, or formulaic, and when reviewing a document against the voice
-  patterns this skill lists.
+  Use before drafting, saving, or revising any document, Notion page, Google
+  Doc, README, proposal, design doc, PR description, commit message, review
+  write-up, or skill or instruction text, and when writing chat replies or
+  reviewing prose against this voice standard.
 ---
 
 # Agent voice
@@ -316,20 +315,20 @@ in several passes than in one rewrite.
 
 ## Before sending
 
-1. Run the bundled `scripts/voicecheck FILE` from the skill directory, or
-   `voicecheck FILE` when the command is on PATH, before writing prose to a file
-   or artifact: a document, README, proposal, design doc, review write-up, PR
-   description, commit message, skill or instruction text. Pipe text to
-   `scripts/voicecheck -` when there is no file. A reply written inside a session
-   needs no check. With `AI_GATEWAY_API_KEY`, `voicecheck` searches for known
-   phrases, scores every candidate sentence with a small decision model, and
-   prints every finding above the threshold with its sentence, matching phrase,
-   and fix; without a key or with `--no-model`, it prints phrase matches
-   unscored. Use `--lines RANGE` (for example `--lines 120-160` or `--lines 40-`)
-   to check part of a file while preserving its surrounding Markdown context,
-   `--json` for a script, `--top N` for a shorter list, and `--help` for all
-   options. Expect false alarms; read ranked results from the top and stop when
-   they stop being useful.
+1. Run `voicecheck FILE` (or `scripts/voicecheck FILE` from this skill
+   directory when `voicecheck` is not on PATH) before writing prose to a file
+   or external artifact (document, Notion page, Google Doc, README, proposal,
+   design doc, review write-up, PR description, commit message, or skill or
+   instruction text), or pipe text to `voicecheck -`. Replies written inside a
+   session need no check. With `AI_GATEWAY_API_KEY`, `voicecheck` selects
+   candidate sentences with its phrase pass, scores every candidate with a
+   decision model, and prints all findings above the threshold; without a key
+   or with `--no-model`, it prints phrase matches unscored. Use `--lines RANGE`
+   (for example `--lines 120-160` or `--lines 40-`) to check an edited section
+   of a long file while preserving surrounding Markdown context, `--json` for
+   machine-readable output, `--top N` for a shorter ranked list, and `--help`
+   for all options. Expect false alarms and judge every reported finding
+   against this standard.
 2. Change a sentence only where the flagged word states nothing. "no frames were
    measured", "the stage has not started" and "this path runs only in tests"
    keep their words. Then read for what no checker sees: whether two sentences
