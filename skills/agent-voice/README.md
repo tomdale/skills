@@ -89,7 +89,7 @@ voicecheck README.md docs/design.md
 voicecheck --lines 120-160 docs/design.md
 voicecheck --lines 10-20,120-160 docs/design.md
 
-# Order by file/line instead of probability, or include hints and timing telemetry
+# Order by file/line instead of probability, or include hints and model ID
 voicecheck --sort line draft.md
 voicecheck -v draft.md
 
@@ -102,7 +102,7 @@ voicecheck --quiet draft.md
 voicecheck --model openai/gpt-6-luna-decisions draft.md
 ```
 
-`--lines` accepts `START-END`, `START-`, `:END`, or a single `LINE` (`:` works in place of `-`), comma-separated or repeated, on one file or stdin. When running inside a coding agent environment (`AI_AGENT`, `AGENT`, `PI_CODING_AGENT`, `CLAUDECODE`, `CODEX_THREAD_ID`, and similar variables), `voicecheck` omits per-item hint lines to save context tokens; pass `-v` to include hints and timing/cost telemetry, or set `AI_AGENT=0` to opt out.
+`--lines` accepts `START-END`, `START-`, `:END`, or a single `LINE` (`:` works in place of `-`), comma-separated or repeated, on one file or stdin. When running inside a coding agent environment (`AI_AGENT`, `AGENT`, `PI_CODING_AGENT`, `CLAUDECODE`, `CODEX_THREAD_ID`, and similar variables), `voicecheck` omits per-item hint lines to save context tokens; pass `-v` to include hints and the model ID, or set `AI_AGENT=0` to opt out.
 
 Sample output:
 
@@ -119,7 +119,7 @@ docs/design.md:3  contrast  0.98
   A stage nobody has reached yet says Not started rather than Blocked.
   state what it does; give a real difference its own sentence
 
-3 flagged (3 sentences)
+3 flagged (3 sentences, 350ms, $0.0005)
 ```
 
 `voicecheck` sorts results from highest to lowest model probability by default (`--sort line` switches to file/line order) and points each line number at the start of its Markdown block (or the exact row for a table cell). On a TTY without `NO_COLOR`, it adds subtle ANSI styling; when piped, it prints plain text.

@@ -754,6 +754,20 @@ def score_items(items, model: str, key: str, timeout: float = 60.0):
     return answers, cost, errors
 
 
+def _format_duration(elapsed_ms: int) -> str:
+    if elapsed_ms < 1000:
+        return f"{elapsed_ms}ms"
+    return f"{elapsed_ms / 1000:.1f}s"
+
+
+def _format_cost(cost: float) -> str:
+    if cost <= 0:
+        return "$0.0000"
+    if cost < 0.0001:
+        return "<$0.0001"
+    return f"${cost:.4f}"
+
+
 def report(
     flagged,
     *,
@@ -826,13 +840,17 @@ def report(
         unit_word = "sentence" if checked == 1 else "sentences"
         scope_parts.append(f"{checked} {unit_word}")
     else:
-        scope_parts.append(f"{scored}/{checked} sentences scored")
+        scope_parts.append(f"{scored}/{checked} sentences")
     if len(files) > 1:
-        scope_parts[0] += f" across {len(files)} files"
+        scope_parts.append(f"{len(files)} files")
     if line_ranges:
         scope_parts.append(f"lines {format_line_ranges(line_ranges)}")
     if not complete:
         scope_parts.append("incomplete")
+    scope_parts.append(_format_duration(elapsed_ms))
+    scope_parts.append(_format_cost(cost))
+    if verbose or model != DEFAULT_MODEL:
+        scope_parts.append(model)
     scope = ", ".join(scope_parts)
 
     for item in flagged:
@@ -849,8 +867,6 @@ def report(
     else:
         summary = f"{len(flagged)} flagged ({scope})"
     print(fmt_dim(summary))
-    if verbose:
-        print(fmt_dim(f"{elapsed_ms} ms, ${cost:.6f}, {model}"))
 
 
 def selftest(model: str, key: str) -> int:
@@ -934,7 +950,7 @@ def build_parser() -> argparse.ArgumentParser:
         "-v",
         "--verbose",
         action="store_true",
-        help="Always include per-item hints (even in agent environments) and print timing/cost telemetry.",
+        help="Always include per-item hints (even in agent environments) and include the model ID in the summary.",
     )
     parser.add_argument("--json", action="store_true", help="Print machine-readable JSON output.")
     parser.add_argument("--quiet", action="store_true", help="Suppress the report; rely on the exit code.")

@@ -544,7 +544,7 @@ class GatewayTests(unittest.TestCase):
                 "f1": {"choice": "state-verb"},
             }, 0.00042
 
-        # Human default (AI_AGENT=0): 3 lines per item with hints, no telemetry, sorted by confidence
+        # Human default (AI_AGENT=0): 3 lines per item with hints, compact duration/cost in summary, no model ID
         out_human = io.StringIO()
         with mock.patch.dict(os.environ, {"AI_GATEWAY_API_KEY": "test-key", "AI_AGENT": "0"}), \
              mock.patch.object(vc, "ask", side_effect=answer), \
@@ -555,12 +555,12 @@ class GatewayTests(unittest.TestCase):
         human_text = out_human.getvalue()
         self.assertIn("line 3  state-verb  0.95", human_text)
         self.assertIn(vc.FIXES["state-verb"], human_text)
-        self.assertIn("2 flagged (2 sentences)", human_text)
+        self.assertRegex(human_text, r"2 flagged \(2 sentences, \d+ms, \$0\.0004\)")
         self.assertNotIn("finding", human_text)
-        self.assertNotIn("ms,", human_text)
+        self.assertNotIn(vc.DEFAULT_MODEL, human_text)
         self.assertLess(human_text.index("line 3"), human_text.index("line 1"))
 
-        # Agent default (AI_AGENT=1): omits hints and telemetry
+        # Agent default (AI_AGENT=1): omits hints and model ID, keeps compact duration/cost
         out_agent = io.StringIO()
         with mock.patch.dict(os.environ, {"AI_GATEWAY_API_KEY": "test-key", "AI_AGENT": "1"}), \
              mock.patch.object(vc, "ask", side_effect=answer), \
@@ -571,9 +571,10 @@ class GatewayTests(unittest.TestCase):
         agent_text = out_agent.getvalue()
         self.assertIn("line 3  state-verb  0.95", agent_text)
         self.assertNotIn(vc.FIXES["state-verb"], agent_text)
-        self.assertNotIn("ms,", agent_text)
+        self.assertRegex(agent_text, r"2 flagged \(2 sentences, \d+ms, \$0\.0004\)")
+        self.assertNotIn(vc.DEFAULT_MODEL, agent_text)
 
-        # Agent + --verbose + --sort line: includes hints, telemetry, and line order
+        # Agent + --verbose + --sort line: includes hints, model ID, and line order
         out_verbose = io.StringIO()
         with mock.patch.dict(os.environ, {"AI_GATEWAY_API_KEY": "test-key", "AI_AGENT": "1"}), \
              mock.patch.object(vc, "ask", side_effect=answer), \
@@ -585,6 +586,48 @@ class GatewayTests(unittest.TestCase):
         self.assertIn(vc.FIXES["state-verb"], verbose_text)
         self.assertIn(vc.DEFAULT_MODEL, verbose_text)
         self.assertLess(verbose_text.index("line 1"), verbose_text.index("line 3"))
+
+    def test_summary_formatting_for_duration_cost_incomplete_and_model_override(self):
+        self.assertEqual(vc._format_duration(357), "357ms")
+        self.assertEqual(vc._format_duration(1420), "1.4s")
+        self.assertEqual(vc._format_duration(18400), "18.4s")
+        self.assertEqual(vc._format_cost(0.0), "$0.0000")
+        self.assertEqual(vc._format_cost(0.00004), "<$0.0001")
+        self.assertEqual(vc._format_cost(0.00642), "$0.0064")
+
+        # Clean scoped summary
+        out_clean = io.StringIO()
+        with contextlib.redirect_stdout(out_clean):
+            vc.report(
+                [],
+                as_json=False,
+                elapsed_ms=410,
+                cost=0.0007,
+                checked=12,
+                scored=12,
+                model=vc.DEFAULT_MODEL,
+                files=["doc.md"],
+                line_ranges=[(120, 160)],
+                color=False,
+            )
+        self.assertEqual(out_clean.getvalue().strip(), "clean (12 sentences, lines 120-160, 410ms, $0.0007)")
+
+        # Incomplete summary with >1s duration and overridden model
+        out_inc = io.StringIO()
+        with contextlib.redirect_stdout(out_inc):
+            vc.report(
+                [{"file": "doc.md", "line": 4, "sentence": "The launch is gated.", "category": "ai-tic", "confidence": 0.95}],
+                as_json=False,
+                elapsed_ms=18400,
+                cost=0.0041,
+                checked=64,
+                scored=40,
+                model="custom/model",
+                files=["doc.md"],
+                agent_env=True,
+                color=False,
+            )
+        self.assertIn("1 flagged (40/64 sentences, incomplete, 18.4s, $0.0041, custom/model)", out_inc.getvalue())
 
     def test_is_agent_env_precedence_and_opt_out(self):
         self.assertFalse(vc.is_agent_env({}))
@@ -632,7 +675,7 @@ class GatewayTests(unittest.TestCase):
             text = out_txt.getvalue()
             self.assertIn(f"{p2}:1  ai-tic  0.96", text)
             self.assertIn(f"{p1}:3  state-verb  0.90", text)
-            self.assertIn("2 flagged (3 sentences across 2 files)", text)
+            self.assertRegex(text, r"2 flagged \(3 sentences, 2 files, \d+ms, \$0\.0000\)")
             # File 2 did not inherit Heading: Alpha from File 1
             self.assertIn("Heading: Alpha", seen_contexts[(p1, 3)])
             self.assertNotIn("Heading: Alpha", seen_contexts[(p2, 1)])
