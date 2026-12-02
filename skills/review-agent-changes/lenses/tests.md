@@ -8,10 +8,10 @@ only test covering a behavior in CI, and validation claims unsupported by
 commands that ran.
 
 For any change that adds or modifies tests for a fix or behavior change, run a
-revert check in an `exclusive-worktree`: revert only the production hunks to
-base while keeping test changes intact (even when production and test code
-share a file), run the added or modified tests, and record how many fail by
-name. Flag tests that still pass despite the revert as weak coverage, then
+revert check in a dedicated disposable worktree: revert only the production
+hunks to base while keeping test changes intact (even when production and test
+code share a file), run the added or modified tests, and record how many fail
+by name. Flag tests that still pass despite the revert as weak coverage, then
 delete the disposable worktree when done. When a meaningful revert check cannot
 run (for example, a bug fix with no added or updated tests, or an unavailable
 local runner), state why it did not run.

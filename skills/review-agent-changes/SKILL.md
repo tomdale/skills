@@ -12,8 +12,9 @@ committed work.
 
 Use `pr-feedback` to draft or post GitHub review feedback. Keep the author's
 working tree, shared branches, and external systems untouched during the audit;
-apply fixes or publish follow-ups only after the audit finishes and the user
-approves them.
+apply fixes only after the audit finishes and the user approves edits, and
+publish nothing to external systems without explicit user approval of the exact
+content on an always-visible surface.
 
 ## Preparation
 
@@ -44,12 +45,13 @@ Leave the author's working tree, shared branches, and external systems
 untouched during the audit: do not edit the working tree, commit, push, or post
 to GitHub or issue trackers.
 
-- Run lenses that execute tests, typechecks, linters, or repro harnesses in
-  `isolated-worktree` with uncommitted and untracked changes copied in (a
-  scratch copy is fine when Git history is not needed). Run static-only lenses
-  in `read-only`.
+- Run lenses that execute tests, typechecks, linters, or repro harnesses in a
+  disposable detached worktree at `<head-sha>` with uncommitted and untracked
+  changes copied in (a scratch copy is fine when Git history is not needed),
+  and delete it afterward. Keep static-only lenses read-only.
 - For any change that adds or modifies tests for a fix or behavior change, run
-  a revert check in an `exclusive-worktree`: revert only production hunks to
+  a revert check in a dedicated disposable worktree (never shared across
+  concurrent reviewers; delete it afterward): revert only production hunks to
   `<base-sha>` while keeping test changes intact (even when tests and
   production share a file), run the added or modified tests, and record how
   many fail by name. When a meaningful revert check cannot run (for example,
@@ -93,27 +95,35 @@ A clean lens is a valid result.
 
 ## Parallel Dispatch
 
-Dispatch selected lenses with `parallel-passes` (2–4 bundled `clean-room`
-workers), or `batch-pipeline` when more than 4 independent lens passes are
-needed. Assign every selected lens—including `readability` and `change-scope`—
-to a named `clean-room` worker rather than deferring lenses to the parent
+Dispatch selected lenses as 2–4 parallel fresh-context workers, or use a batch
+workflow when more than 4 independent lens passes are needed. Respect host
+concurrency limits so no lens is dropped, and wait on native completion
+signals. Assign every selected lens—including `readability` and `change-scope`—
+to a named fresh-context worker rather than deferring lenses to the parent
 session.
 
-Role mapping:
+Match model capabilities to each bundle:
 
-- `precision-reviewer`: `behavior`, `tests` (`exclusive-worktree` for revert
-  checks), `concurrency`, `security`, `api-contracts`, `data-safety`,
-  `performance` (`isolated-worktree` when commands run).
-- `systems-reviewer`: `readability`, `change-scope`, `compatibility`,
-  `dependency-boundaries`, `data-policy`, `configuration`, `cli-ux`,
-  `accessibility`.
-- `fast-worker`: narrow `documentation` and `writing-style` (`read-only`).
-- `vision-reviewer`: rendered UI or screenshot checks.
-- `adjudicator`: parent session synthesizing reports, reconciling severity
-  thresholds, and making any shipping recommendation. Map reviewer severity
-  labels onto user-stated shipping conditions explicitly (do not treat an item
-  labeled `substantive` as clear under a "no substantive issues" rule because
-  the reviewer also wrote "not blocking"); ask when labels disagree with the
+- Frontier coding model (high reasoning): `behavior`, `tests` (in a dedicated
+  disposable worktree for revert checks), `concurrency`, `security`,
+  `api-contracts`, `data-safety`, and `performance` (in a disposable worktree
+  when commands run).
+- Frontier synthesis and architecture model (high reasoning): `readability`,
+  `change-scope`, `compatibility`, `dependency-boundaries`, `data-policy`,
+  `configuration`, `cli-ux`, and `accessibility`.
+- Fast, low-noise model (read-only): narrow `documentation` and `writing-style`
+  passes.
+- Frontier vision model: rendered UI or screenshot checks.
+- Strongest reasoning model (adjudicator): parent session synthesizing reports,
+  reconciling severity thresholds, keeping one decision ledger across review
+  rounds, and making any shipping recommendation. If the current session runs
+  on a weaker model than the workers, escalate or ask the user before
+  finalizing a shipping recommendation; when handing off ongoing work to
+  another session, include decisions with rationale, user corrections, pinned
+  revisions, and scope boundaries. Map reviewer severity labels onto
+  user-stated shipping conditions explicitly (do not treat an item labeled
+  `substantive` as clear under a "no substantive issues" rule because the
+  reviewer also wrote "not blocking"); ask when labels disagree with the
   threshold.
 
 Bundle lenses sharing surface area so workers do not duplicate work (`behavior`
@@ -121,25 +131,29 @@ Bundle lenses sharing surface area so workers do not duplicate work (`behavior`
 `data-policy` + `security`; `accessibility` + `cli-ux`; `documentation` +
 `writing-style`).
 
-Each `clean-room` brief supplies: pinned base and head SHAs, workspace mode and
-path, relevant file paths, user goal and explicit user acceptance criteria,
-repo guidance, selected lens files, and required output fields (priority,
-`path:line`, provenance `introduced`/`inherited`, verification mode
-`executed`/`static`, impact, smallest fix, or explicit clean verdict). Omit
-author summaries, prior conclusions, reported test counts, and author-written
-checklists.
+Each fresh-context brief supplies: pinned base and head SHAs, workspace path
+and isolation rules, relevant file paths, user goal and explicit user
+acceptance criteria, repo guidance, selected lens files, and required output
+fields (priority, `path:line`, provenance `introduced`/`inherited`,
+verification mode `executed`/`static`, impact, smallest fix, or explicit clean
+verdict). Omit author summaries, design rationale, prior conclusions, reported
+test counts, and author-written checklists. Run from a separate checkout when
+strict blindness matters.
 
-If the harness supports workers but not parallel dispatch, run the named
-`clean-room` workers sequentially. If the harness has no worker support, run
-each selected lens sequentially in the current session (`behavior`, safety and
-domain specialists, `tests`, `readability`, `compatibility`, `documentation`,
-`change-scope`), list the current session as reviewer, and disclose that
-`clean-room` execution did not run.
+If multiple model families are unavailable, run on the available family and
+disclose that single-family fallback. If the harness supports workers but not
+parallel dispatch, run the named fresh-context workers sequentially. If the
+harness has no worker support, run each selected lens sequentially in the
+current session (`behavior`, safety and domain specialists, `tests`,
+`readability`, `compatibility`, `documentation`, `change-scope`), list the
+current session as reviewer, and disclose that fresh-context execution did not
+run.
 
 ## Synthesis
 
-1. Confirm every worker returned a complete, uncorrupted report (per the
-   harness contract) before counting its lens as complete or clean.
+1. Confirm every worker returned a complete, uncorrupted final report (checking
+   its transcript or re-running if truncated) before counting its lens as
+   complete or clean.
 2. If commits landed on the branch while reviewers ran, reconcile findings
    against the current head SHA and re-verify every `High` issue directly on
    the current head before reporting.

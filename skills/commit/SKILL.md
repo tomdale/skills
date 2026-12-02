@@ -15,10 +15,10 @@ skill, including branch, staging, signing, hook, and commit-agent policies.
 ## Use a Git worker when available
 
 Run `../../scripts/commit-context.sh` relative to this skill directory (passing
-the target repo path when needed), then dispatch `single-worker`
-(`fast-worker`, `shared-workspace`) using `code-committer.md` as its brief so
-the primary conversation receives a compact result instead of raw Git
-transcripts. Run the workflow directly if the harness has no worker support.
+the target repo path when needed), then spawn one fast worker in the live
+working tree using `code-committer.md` as its brief so the primary conversation
+receives a compact result instead of raw Git transcripts. Run the workflow
+directly if the harness has no worker support.
 
 ## Workflow
 

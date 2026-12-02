@@ -1,8 +1,8 @@
 # Code Committer Worker Reference
 
-Use this reference to brief a `single-worker` (`fast-worker`,
-`shared-workspace`) for the `commit` skill. The host harness binds the worker
-pattern, workspace mode, and role to its native tools.
+Use this reference to brief a fast Git execution worker running in the live
+working tree for the `commit` skill. The host harness supplies the worker's
+native subagent tools.
 
 ## Worker role
 

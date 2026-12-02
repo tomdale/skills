@@ -18,7 +18,7 @@ Requirements:
 
 - Keep the skill self-contained and reusable outside this checkout where practical.
 - Use lowercase, hyphenated directory names.
-- Express worker delegation, workspace isolation, and model capabilities with the shared vocabulary in `HARNESS.md` rather than hardcoding harness tools, CLI commands, or model IDs.
+- Describe worker delegation, workspace isolation, and model capabilities in plain language rather than hardcoding host tools, CLI commands, or model IDs; keep host-specific mappings, model rosters, and scratch paths in local harness configuration. Never run concurrent mutating workers on the same live files (to prevent conflicting edits), and require explicit user approval of the exact content on an always-visible surface before workers or orchestrators publish to external systems.
 - Update plugin metadata or documentation only when the plugin's distributable contents actually change.
 - Do not put harness-specific authoring notes here unless they are themselves an intentional plugin feature.
 
@@ -39,7 +39,6 @@ These skills are discovered as repo-local skills by harnesses that support `.age
 
 ### Other locations
 
-- `HARNESS.md`: shared harness interface for worker dispatch patterns, isolation modes, capability roles, and host guarantees.
 - `.codex-plugin/`: Codex plugin metadata only; do not place skill bodies here.
 - `.claude-plugin/`: Claude Code plugin metadata only; do not place skill bodies here.
 - `.agents/plugins/`: Codex marketplace metadata only.

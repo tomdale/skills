@@ -37,10 +37,10 @@ fixes if you explicitly ask.
    It verifies target commits and disk space up front (and repository archive
    state when GitHub state is involved), avoids whole-tree `git grep` on
    `blob:none` partial clones, records exact base and head SHAs, and runs
-   reviewers in `isolated-worktree` disposable checkouts (with an
-   `exclusive-worktree` for revert checks, or `read-only` for static-only
-   lenses) so tests, reproduction harnesses, and revert checks run without
-   touching your working tree, shared branches, or external systems.
+   reviewers in disposable detached worktrees (with a dedicated disposable
+   worktree for revert checks, or read-only inspection for static-only lenses)
+   so tests, reproduction harnesses, and revert checks run without touching
+   your working tree, shared branches, or external systems.
 2. **Reads context and locked dependencies.** Each reviewer reads repository
    guidance (`AGENTS.md`, `CLAUDE.md`, contribution guides, design-system and
    CLI-UX docs), the complete diff, nearby unchanged code, and—when the change
@@ -49,13 +49,13 @@ fixes if you explicitly ask.
 3. **Selects and assigns lenses.** It runs the core lenses on any substantive
    change, adds specialist lenses where the diff has a real target, and assigns
    every selected lens (including `readability` and `change-scope`) to a named
-   `clean-room` worker when the harness supports workers (or runs sequential
+   fresh-context worker when the harness supports workers (or runs sequential
    passes in the current session and discloses the fallback when it does not).
 4. **Dispatches, reconciles, and synthesizes.** The orchestrator runs
-   independent lenses through `parallel-passes` (or `batch-pipeline` for larger
-   panels) with capability roles matched to each bundle, reconciles reported
+   independent lenses in parallel (or through a batch workflow for larger
+   panels) with model capabilities matched to each bundle, reconciles reported
    issues against the current tip if commits landed mid-audit, deduplicates
-   overlapping items as an `adjudicator`, and ranks them as **High / Medium /
+   overlapping items as the adjudicator, and ranks them as **High / Medium /
    Low**.
 5. **Closes with a proposed disposition.** It lists examined clean lenses,
    executed checks and unverified surfaces (including revert-check counts), and
