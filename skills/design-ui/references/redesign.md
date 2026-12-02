@@ -8,8 +8,8 @@ In core step 1, before you change anything, screenshot the current screen in its
 
 ## Compare
 
-In core step 4, put each new screenshot next to the matching baseline. State what the reader gains on their task and what it costs, such as more scanning in exchange for less height.
+In core step 4, put each new screenshot next to the matching baseline. Name what the reader gains on their task and what it costs, such as more scanning in exchange for less height.
 
 ## Report
 
-Report the gains and costs. If you have no matching baseline, state that no baseline comparison ran and do not present gains as confirmed.
+Report the gains and costs. If you have no matching baseline, say so and call the improvement unverified.

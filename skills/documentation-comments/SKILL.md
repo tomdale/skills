@@ -30,7 +30,7 @@ the context:
   intentional.
 - Security indirection hides the real credential, token, or policy from the
   visible code.
-- A type property has short domain language that the name cannot express by
+- A type property has short domain language that the name cannot carry by
   itself.
 - Prompt or policy assembly needs an architectural explanation separate from
   the prompt text.
@@ -95,7 +95,7 @@ Module boundary:
 
 ```ts
 /*
- * Shared workflow event context types and parsing. This file excludes
+ * Shared workflow event context types and parsing. This file stays free of
  * workflow runtime imports so durable workflow files and step modules can
  * depend on the same context shape without analyzer confusion.
  */
@@ -132,7 +132,7 @@ Prompt assembly:
 
 ```ts
 /**
- * Joins prompt fragments while dropping empty values to keep prompt assembly declarative.
+ * Joins prompt fragments while dropping empty values so prompt assembly stays declarative.
  * The orchestration layer can add optional policy text without accumulating trim checks.
  */
 ```
@@ -154,9 +154,8 @@ description does not provide.
 
 ## Style
 
-Write in direct, present-tense, architectural prose matching the `agent-voice`
-standard. Prefer concrete action verbs like `handles`, `manages`, `excludes`,
-`omits`, `avoids`, `normalizes`, `preserves`, and `isolates`. Use comments to
+Write in direct, present-tense, architectural prose. Prefer verbs like owns,
+stays free of, avoids, normalizes, preserves, and isolates. Use comments to
 protect invariants, dependency boundaries, compatibility promises, and
 intentionally unusual choices. Keep comments current; stale comments are worse
 than none.

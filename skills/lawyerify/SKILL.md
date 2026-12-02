@@ -50,18 +50,16 @@ does not affect counsel's analysis.
      regulated workflows
    - billing, credits, refunds, notifications, availability, reliability, or
      customer-impacting operational behavior
-5. Draft the prose following the `agent-voice` standard and run `voicecheck` on
-   the drafted text when available before building the Word document.
-6. Generate the DOCX with `python-docx`. Emit the Word document file unless the
-   user explicitly asks for a Markdown or plain-text draft.
-7. Report the output path and the source PR URL.
+5. Generate the DOCX with `python-docx`. Do not emit only Markdown or plain
+   text unless the user explicitly asks for a draft instead of the file.
+6. Report the output path and the source PR URL.
 
 ## Legal Stance
 
 - Provide factual issue-spotting and questions for counsel.
 - Do not give legal advice or state legal conclusions.
 - Do not assign legal risk ratings unless the user explicitly asks.
-- State what the diff shows and what is still unknown.
+- Be precise about what the diff shows and what remains unknown.
 - If a technical detail is included, connect it to why counsel may care.
 
 ## Document Structure
@@ -77,10 +75,8 @@ Use clear headings and concise prose:
 7. Questions For Counsel
 8. Source Materials Reviewed
 
-Include only the topical sections (3–6) that have actual issues or changes.
-Omit unaffected sections and note them once in Legal Review Summary (for
-example, "This PR makes no changes to billing, third-party dependencies, or
-user-facing terms") without inventing concerns.
+If a section has no relevant findings, say so briefly instead of inventing
+concerns.
 
 ## DOCX Formatting
 
@@ -88,7 +84,7 @@ user-facing terms") without inventing concerns.
 - Include the PR number, PR URL, base branch, head branch, author, and generated
   date near the top.
 - Use heading styles for sections and normal paragraphs for analysis.
-- Use bullets for short lists of issues, changes, concerns, and questions.
+- Use bullets for short lists of findings and questions.
 - Keep code identifiers, file paths, API names, and configuration keys in plain
   text. Do not paste large code blocks unless a short excerpt is essential for
   counsel's review.

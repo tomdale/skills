@@ -184,10 +184,6 @@ issues by priority. Each issue includes:
 - verification mode (`executed` command and result, or `static`);
 - concrete details, local repository precedent, impact, and smallest fix.
 
-Keep internal audit schema fields (`priority`, `provenance`, and `verification
-mode`) in the internal review report; strip them and write plain prose when
-drafting PR comments, docs, or tracked issues.
-
 End with clean lenses, executed checks and unverified surfaces (including
 revert-check results), and a proposed disposition for every `High` and `Medium`
 issue so none close as unactioned chat prose:

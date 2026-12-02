@@ -5,8 +5,8 @@ description: Use after writing or changing any animation, transition, or time-ba
 
 # Verifying motion
 
-Passing tests and clean types say nothing about how motion looks. Verify motion
-by comparing captured frames of the result against a reference or the user's
+Passing tests and clean types say nothing about how motion looks. The evidence
+is captured frames of the result, compared with a reference or the user's
 stated intent.
 
 Frame capture uses a controllable clock (stepped virtual time), not wall time.
@@ -41,7 +41,7 @@ happen) and mark each item against the result's contact sheet.
 
 Sample transforms and computed styles per frame and report each result. These
 are defaults; where the reference or stated intent differs, it wins, and the
-report notes the difference.
+report says so.
 
 - Elements meant to move together start within one stagger interval of each
   other, so the whole group is in motion at once; count the moving elements
@@ -85,10 +85,10 @@ Spawn a fresh-context, read-only vision reviewer. Give it only the user's own
 words, the reference sheet, and the result sheet, and ask: does the result
 match, and what visible defects appear (pops, overlaps, inert elements, content
 showing through a moving card). Withhold your explanation of the design. Fix
-each reported defect, recapture, and repeat until the reviewer reports none.
+the findings, recapture, and repeat until it reports none.
 
 ## 5. Report
 
-State which scenarios you captured, what you compared them against, each
-invariant's result, and any concrete testing limits (for example, "frame pacing
-measured in headless Chrome only, without a check on a real display").
+State which scenarios were captured, what was compared, each invariant's
+result, and what was not verified (for example "frame pacing measured in
+headless Chrome only; not felt on a real display").

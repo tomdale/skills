@@ -19,7 +19,7 @@ Drive a raw SDK sandbox (this skill) whenever the local thread runs every comman
 
 Token hygiene: the helper refreshes a project token per invocation via `vc api <endpoint> --method POST --raw` with endpoint `/v1/projects/<projectId>/token?source=vercel-oidc-refresh&teamId=<teamId>`; the token exists only in process memory and is redacted from error output. Keep anything built on top the same: tokens never appear in logs, reports, archives, or command arguments.
 
-Known-broken listing paths (tested on vc 58.3.0, SDK 3.5.1): `vc sandbox list` segfaults under Node 22–25, and the Homebrew `sandbox` CLI authenticates separately (403). List with the helper's `list` action or `vc api '/v1/sandboxes?project=<projectId>' --scope <team> --raw`.
+Known-broken listing paths (observed with vc 58.3.0, SDK 3.5.1): `vc sandbox list` segfaults under Node 22–25, and the Homebrew `sandbox` CLI authenticates separately (403). List with the helper's `list` action or `vc api '/v1/sandboxes?project=<projectId>' --scope <team> --raw`.
 
 ## The transport helper
 
