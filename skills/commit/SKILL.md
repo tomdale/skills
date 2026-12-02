@@ -14,16 +14,11 @@ skill, including branch, staging, signing, hook, and commit-agent policies.
 
 ## Use a Git worker when available
 
-When the harness supports delegation, dispatch a `single-worker`
-(`fast-worker`, `shared-workspace`) for repository inspection and Git
-execution so the primary conversation receives a compact result instead of
-large status, diff, and command transcripts. First resolve and run the bundled
-`../../scripts/commit-context.sh` relative to this skill directory in one tool
-call, passing the target repository path when needed. Brief the worker from the
-adjacent `code-committer.md` reference, which defines its responsibilities and
-return contract.
-
-If the harness has no delegation facility, perform the same workflow directly.
+Run `../../scripts/commit-context.sh` relative to this skill directory (passing
+the target repo path when needed), then dispatch `single-worker`
+(`fast-worker`, `shared-workspace`) using `code-committer.md` as its brief so
+the primary conversation receives a compact result instead of raw Git
+transcripts. Run the workflow directly if the harness has no worker support.
 
 ## Workflow
 

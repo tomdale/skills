@@ -39,7 +39,7 @@ These skills are discovered as repo-local skills by harnesses that support `.age
 
 ### Other locations
 
-- `HARNESS.md`: shared harness interface defining dispatch patterns, isolation modes, capability roles, and host invariants for delegating skills.
+- `HARNESS.md`: shared harness interface for worker dispatch patterns, isolation modes, capability roles, and host guarantees.
 - `.codex-plugin/`: Codex plugin metadata only; do not place skill bodies here.
 - `.claude-plugin/`: Claude Code plugin metadata only; do not place skill bodies here.
 - `.agents/plugins/`: Codex marketplace metadata only.

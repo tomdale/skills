@@ -33,10 +33,9 @@ My personal agent skills and lightweight workflow helpers. These are written for
 
 ## Harness interface
 
-Skills that delegate work express orchestration patterns, isolation modes, and
-capability roles using the shared contract in [HARNESS.md](HARNESS.md) rather
-than naming host-specific tools or model IDs. Each host harness (or local
-dotfiles adapter) binds those terms to its native tools and current models.
+Skills that spawn workers express dispatch patterns, isolation modes, and
+capability roles using [HARNESS.md](HARNESS.md); each host harness maps those
+terms to its native tools and current models.
 
 ## Install
 

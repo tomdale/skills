@@ -40,25 +40,21 @@ approves them.
 
 ## Isolation and Execution
 
-Protect shared checkouts and external systems while running checks:
+Leave the author's working tree, shared branches, and external systems
+untouched during the audit: do not edit the working tree, commit, push, or post
+to GitHub or issue trackers.
 
-- Leave the author's working tree, shared branches, and external systems
-  untouched during the audit: do not edit the working tree, commit, push, or
-  post to GitHub or issue trackers.
-- Run reviewers that execute tests, typechecks, linters, or reproduction
-  harnesses in `isolated-exec` (a disposable detached Git worktree at
-  `<head-sha>` with any uncommitted diff and untracked files applied, or a
-  scratch copy when Git history is not needed; remove it when done). Run
-  static-only lenses in `read-only-inspect`.
+- Run lenses that execute tests, typechecks, linters, or repro harnesses in
+  `isolated-worktree` with uncommitted and untracked changes copied in (a
+  scratch copy is fine when Git history is not needed). Run static-only lenses
+  in `read-only`.
 - For any change that adds or modifies tests for a fix or behavior change, run
-  a revert check inside a dedicated `mutating-probe` disposable worktree
-  (exclusively owned by that reviewer and deleted afterward). Revert only the
-  production hunks to `<base-sha>` while keeping test changes intact—using
-  `git checkout <base-sha> -- <prod-paths>` for separate files, or a selective
-  hunk revert when tests and production code share a file. Run the added or
-  modified tests and record how many fail by name. When a meaningful revert
-  check cannot run (for example, a bug fix without added or updated tests, or a
-  blocked local suite), state why it did not run.
+  a revert check in an `exclusive-worktree`: revert only production hunks to
+  `<base-sha>` while keeping test changes intact (even when tests and
+  production share a file), run the added or modified tests, and record how
+  many fail by name. When a meaningful revert check cannot run (for example,
+  a bug fix without added or updated tests, or a blocked local suite), state
+  why it did not run.
 - When a test suite or reproduction command cannot run locally, report that
   command as not run alongside the blocker, and report any static code
   inspection separately.
@@ -97,66 +93,48 @@ A clean lens is a valid result.
 
 ## Parallel Dispatch
 
-Dispatch independent selected lenses with `parallel-passes` (usually two to
-four bundled reviewers), or `batch-pipeline` when more than four independent
-reviewers are needed. Assign every selected lens—including `readability` and
-`change-scope`—to a named `clean-room` worker rather than deferring lenses to
-the parent session.
+Dispatch selected lenses with `parallel-passes` (2–4 bundled `clean-room`
+workers), or `batch-pipeline` when more than 4 independent lens passes are
+needed. Assign every selected lens—including `readability` and `change-scope`—
+to a named `clean-room` worker rather than deferring lenses to the parent
+session.
 
-Match worker roles to the lens bundle:
+Role mapping:
 
-- `precision-reviewer`: `behavior`, `tests` (with `mutating-probe` for revert
-  checks), `concurrency`, `security`, `api-contracts`, `data-safety`, and
-  `performance` (`isolated-exec` when commands run).
+- `precision-reviewer`: `behavior`, `tests` (`exclusive-worktree` for revert
+  checks), `concurrency`, `security`, `api-contracts`, `data-safety`,
+  `performance` (`isolated-worktree` when commands run).
 - `systems-reviewer`: `readability`, `change-scope`, `compatibility`,
-  `dependency-boundaries`, `data-policy`, `configuration`, `cli-ux`, and
+  `dependency-boundaries`, `data-policy`, `configuration`, `cli-ux`,
   `accessibility`.
-- `fast-worker`: narrow `documentation` and `writing-style` passes
-  (`read-only-inspect`).
-- `vision-reviewer`: rendered UI or screenshot checks when UI changes are
-  verified visually.
-- `adjudicator`: the parent session synthesizing reports, reconciling severity
+- `fast-worker`: narrow `documentation` and `writing-style` (`read-only`).
+- `vision-reviewer`: rendered UI or screenshot checks.
+- `adjudicator`: parent session synthesizing reports, reconciling severity
   thresholds, and making any shipping recommendation. Map reviewer severity
-  labels onto any user-stated shipping condition explicitly (for example, do
-  not treat an item labeled `substantive` as clear under a "no substantive
-  issues" rule because the reviewer also wrote "not blocking"); ask the user
-  when labels disagree with the threshold.
+  labels onto user-stated shipping conditions explicitly (do not treat an item
+  labeled `substantive` as clear under a "no substantive issues" rule because
+  the reviewer also wrote "not blocking"); ask when labels disagree with the
+  threshold.
 
-Bundle lenses that share surface area onto one reviewer so workers do not
-re-read the same files and file look-alike issues. Natural bundles: `behavior`
-with `concurrency`; `compatibility` with `api-contracts`; `data-safety` with
-`data-policy` and `security`; `accessibility` with `cli-ux`; `documentation`
-with `writing-style`, which review the same prose.
+Bundle lenses sharing surface area so workers do not duplicate work (`behavior`
++ `concurrency`; `compatibility` + `api-contracts`; `data-safety` +
+`data-policy` + `security`; `accessibility` + `cli-ux`; `documentation` +
+`writing-style`).
 
-Keep every `clean-room` reviewer brief neutral. Supply:
-
-- the pinned base SHA, head SHA, workspace mode and path, and relevant file
-  paths;
-- the user's stated goal, ticket invariant, explicit user acceptance criteria,
-  and applicable repository guidance;
-- the selected lens files and explicit scope;
-- the isolation rules (no edits to shared checkouts, no commits, no pushes, no
-  external writes; run tests and revert checks inside the disposable
-  workspace);
-- the required report format: priority, `path:line`, provenance (`introduced`
-  by this diff or `inherited` from base with the introducing commit when
-  known), verification mode (`executed` with exact command and output, or
-  `static` code reading), impact, and smallest fix;
-- an instruction to write the complete report in the final message and state
-  plainly when a lens is clean.
-
-Omit the author's summary, prior conclusions, reported test counts, and
-author-written acceptance checklists from reviewer briefs. Reviewers must
-derive coverage and correctness from the code, executed checks, and the user's
-stated requirements.
+Each `clean-room` brief supplies: pinned base and head SHAs, workspace mode and
+path, relevant file paths, user goal and explicit user acceptance criteria,
+repo guidance, selected lens files, and required output fields (priority,
+`path:line`, provenance `introduced`/`inherited`, verification mode
+`executed`/`static`, impact, smallest fix, or explicit clean verdict). Omit
+author summaries, prior conclusions, reported test counts, and author-written
+checklists.
 
 If the harness supports workers but not parallel dispatch, run the named
-`clean-room` workers sequentially. If the harness has no worker support, review
-every selected lens sequentially in the current session (`behavior`, selected
-safety and domain specialists, `tests`, `readability`, `compatibility`,
-`documentation`, then `change-scope`), list the current session as the reviewer
-for each pass, and disclose that independent `clean-room` execution did not
-run.
+`clean-room` workers sequentially. If the harness has no worker support, run
+each selected lens sequentially in the current session (`behavior`, safety and
+domain specialists, `tests`, `readability`, `compatibility`, `documentation`,
+`change-scope`), list the current session as reviewer, and disclose that
+`clean-room` execution did not run.
 
 ## Synthesis
 

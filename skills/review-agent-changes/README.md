@@ -37,10 +37,10 @@ fixes if you explicitly ask.
    It verifies target commits and disk space up front (and repository archive
    state when GitHub state is involved), avoids whole-tree `git grep` on
    `blob:none` partial clones, records exact base and head SHAs, and runs
-   reviewers in `isolated-exec` disposable worktrees (with a dedicated
-   `mutating-probe` worktree for revert checks, or `read-only-inspect` for
-   static-only lenses) so tests, reproduction harnesses, and revert checks run
-   without touching your working tree, shared branches, or external systems.
+   reviewers in `isolated-worktree` disposable checkouts (with an
+   `exclusive-worktree` for revert checks, or `read-only` for static-only
+   lenses) so tests, reproduction harnesses, and revert checks run without
+   touching your working tree, shared branches, or external systems.
 2. **Reads context and locked dependencies.** Each reviewer reads repository
    guidance (`AGENTS.md`, `CLAUDE.md`, contribution guides, design-system and
    CLI-UX docs), the complete diff, nearby unchanged code, and—when the change
