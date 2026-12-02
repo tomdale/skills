@@ -4,7 +4,7 @@ Three JSONL datasets test `voicecheck` against `skills/agent-voice/SKILL.md`.
 
 | File | Rows | Role |
 | --- | ---: | --- |
-| `fixtures.jsonl` | 106 | Zero-leakage unit fixtures across all 8 automated categories, hard negatives, headings, and table cells (`voicecheck --selftest`). |
+| `fixtures.jsonl` | 108 | Zero-leakage unit fixtures across all 8 automated categories, hard negatives, headings, and table cells (`voicecheck --selftest`). |
 | `corpus.jsonl` | 738 | Development and calibration set sampled from 12 personal repos, 7 external open-source repos, and 8 community BB/Pi plugin repos (READMEs, PRs, and issues), capped at 8 rows per file. |
 | `heldout.jsonl` | 119 | Frozen, repo/file-disjoint test split (8 major OSS repos and 8 disjoint community BB/Pi plugin repos across READMEs, PRs, and issues) for final generalization checks (`evals/run.py --heldout`). |
 

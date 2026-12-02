@@ -66,10 +66,39 @@ class UnitExtractionTests(unittest.TestCase):
             "| `a | b` | Handles foo \\| bar. The field carries a tag. |\n"
         )
         collected = vc.units(text)
-        self.assertEqual(len(collected), 5)
+        # Code-span-only cell `a | b` is skipped as a prose unit, but stays in row context.
+        self.assertEqual(len(collected), 4)
         target = [u for u in collected if u["sentence"] == "The field carries a tag."][0]
         self.assertEqual(target["line"], 3)
         self.assertIn("Table row: a | b | Handles foo | bar. The field carries a tag.", target["context"])
+
+    def test_code_span_only_units_are_skipped_while_keeping_context(self):
+        text = (
+            "## `voicecheck`\n"
+            "\n"
+            "- `npm test`\n"
+            "- Run `npm test` before pushing.\n"
+            "\n"
+            "| Category | Meaning | Example |\n"
+            "| --- | --- | --- |\n"
+            "| `ai-tic` | Overused verbs | `The launch is gated on approval.` / `The pane gains Overview.` |\n"
+            "| [`fixtures.jsonl`](evals/fixtures.jsonl) (`voicecheck --selftest`) | Unit suite | `The core stays on loopback.` |\n"
+        )
+        collected = vc.units(text)
+        sents = [u["sentence"] for u in collected]
+        self.assertEqual(sents, [
+            "Run npm test before pushing.",
+            "Category",
+            "Meaning",
+            "Example",
+            "Overused verbs",
+            "Unit suite",
+        ])
+        # Code-span-only heading still populates Heading context for later prose and tables.
+        self.assertIn("Heading: voicecheck", collected[0]["context"])
+        meaning = [u for u in collected if u["sentence"] == "Overused verbs"][0]
+        self.assertIn("Heading: voicecheck", meaning["context"])
+        self.assertIn("Table row: ai-tic | Overused verbs | The launch is gated on approval. / The pane gains Overview.", meaning["context"])
 
     def test_table_without_outer_pipes_and_headerless_pipe_rows(self):
         gfm = "Tool | Notes\n--- | ---\nA | The page says so.\nB | The core stays local.\n"

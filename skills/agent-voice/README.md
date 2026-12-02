@@ -155,9 +155,9 @@ Judge each flagged line against `SKILL.md`: keep factual bounds the reader needs
 
 ### Scoring and Markdown context
 
-The parser splits Markdown into headings, paragraphs, list items, and table cells while skipping fenced code blocks and table separator rows. When you pass `--lines`, it still parses the full file first so each scored slice keeps its heading and surrounding paragraph.
+The parser splits Markdown into headings, paragraphs, list items, and table cells while skipping fenced code blocks, table separator rows, and code-span-only blocks or cells. When you pass `--lines`, it still parses the full file first so each scored slice keeps its heading and surrounding paragraph.
 
-`voicecheck` sends every sentence in range to `openai/gpt-6-luna-decisions` on Vercel AI Gateway's `/v1/evaluate` endpoint, with no keyword pre-filter, in batches of up to 24 across up to 4 concurrent requests. Alongside each prose sentence, it includes the current heading, any list introduction, the previous paragraph, whether the paragraph opens with a bold lead-in, and the enclosing paragraph; for table cells, it sends the heading, table headers, and row.
+`voicecheck` sends every sentence in range to `openai/gpt-6-luna-decisions` on Vercel AI Gateway's `/v1/evaluate` endpoint, with no keyword pre-filter, in batches of up to 24 across up to 4 concurrent requests. For prose sentences, the script includes the current heading, any list introduction, the previous paragraph, whether the paragraph opens with a bold lead-in, and the enclosing paragraph. For table cells, it includes the heading, table headers, and row.
 
 `voicecheck` reports a sentence when its problem probability reaches at least `0.65` and the model assigns one of the eight categories; it skips unclassified results.
 
@@ -167,9 +167,9 @@ The public JSONL datasets under [`scripts/evals/`](scripts/evals/README.md) test
 
 | Suite | Size | Scope | Score at `0.65` |
 | --- | ---: | --- | --- |
-| `fixtures.jsonl` (`voicecheck --selftest`) | 106 | All 8 categories, hard negatives, headings, table cells | `51/51` recall, `0/55` clean false positives |
-| `corpus.jsonl` (`scripts/evals/run.py`) | 738 | 12 personal, 7 major OSS, and 8 community BB/Pi repos (READMEs, PRs, issues), max 8 rows/file | `0.73` F1 (`0.69` prec, `0.78` rec, `0.91` acc) |
-| `heldout.jsonl` (`scripts/evals/run.py --heldout`) | 119 | Frozen, repo/file-disjoint split (8 major OSS + 8 community BB/Pi repos: READMEs, PRs, issues) | `0.68` F1 (`0.73` prec, `0.63` rec, `0.85` acc; `0.77` F1 at `0.60`) |
+| `fixtures.jsonl` (`voicecheck --selftest`) | 108 | All 8 categories, hard negatives, headings, table cells | `52/52` recall, `0/56` clean false positives |
+| `corpus.jsonl` (`scripts/evals/run.py`) | 738 | 12 personal, 7 major OSS, and 8 community BB/Pi repos (READMEs, PRs, issues), max 8 rows/file | `0.75` F1 (`0.72` prec, `0.79` rec, `0.92` acc) |
+| `heldout.jsonl` (`scripts/evals/run.py --heldout`) | 119 | Frozen, repo/file-disjoint split (8 major OSS + 8 community BB/Pi repos: READMEs, PRs, issues) | `0.77` F1 (`0.81` prec, `0.73` rec, `0.89` acc) |
 
 ```sh
 scripts/voicecheck --selftest

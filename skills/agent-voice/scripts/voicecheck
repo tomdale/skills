@@ -72,7 +72,7 @@ DEVICES = (
     "missing-actor: hides who or what acted: "
     "actorless passive voice where a program, service, check, or person performs the step ('tokens are rotated nightly', 'invalid rows are discarded'), "
     "including clunky 'No X is Y' passives ('no vendor code is bundled'); "
-    "data, keys, or output made the subject of a motion verb with no named sender or writer ('records leave the host via HTTPS', 'credentials never travel off the device', 'logs go to var/log/', even when paired with 'never' or 'only'); "
+    "data, keys, or output made the subject of a motion verb with no named sender or writer ('records leave the host via HTTPS', 'credentials never travel off the device', 'logs go to var/log/', 'payloads reach the server', even when paired with 'never' or 'only'); "
     "or a subject followed by 'says so' ('the spec says so'). "
     "An accurate technical note worded this way is still a violation. "
     "Clean exceptions: passive that names its actor ('output is trimmed by the formatter'), passive whose actor is the reader or user "
@@ -149,7 +149,7 @@ FIXES = {
 
 CRITERIA = {
     "ai-tic": "overused LLM phrasing: gate/gated for a condition, a component that gains what a change added (not 'gains in throughput' or a person gaining access), non-literal 'carries' for data, non-literal 'names' as a verb for fields/labels/badges, X becomes Y rendering, reads/reviews as, leverages/utilises, or survives for a holding fact",
-    "missing-actor": "actorless passive voice (including clunky 'No X is Y'), data/keys/output moving without a named sender or writer ('leaves the host', 'travels', 'goes to a directory'), or a subject followed by 'says so'",
+    "missing-actor": "actorless passive voice (including clunky 'No X is Y'), data/keys/output moving without a named sender or writer ('leaves the host', 'travels', 'goes to a directory', 'reaches a service'), or a subject followed by 'says so'",
     "state-verb": "a component, record, or value said to stay, remain, or retain something instead of describing what it does",
     "ownership": "a software component said to own a task, state, or resource",
     "writer": "writer certainty, candor, field-study words (evidence, observed, finding, inferred, proved, certainty, corroborate), performed doubt, impression words (actually, feels, genuinely — not literal user phrasing), importance openers (worth noting, importantly, crucially), or deliberately/on purpose ascribed to visual appearance",
@@ -178,14 +178,16 @@ INLINE = [
     (re.compile(r"(?<!\*)\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\*)"), r"\1"),
     (re.compile(r"!?\[([^\]]*)\]\([^)]*\)"), r"\1"),
 ]
+EMPTY_LINK = re.compile(r"!?\[\s*\]\([^)]*\)")
 SENTENCE_BOUNDARY = re.compile(
     r"([.!?][\"'\u201d)\]*]*)\s+(?=[\"'\u201c(\[]*(?:[A-Z0-9$]|\u2026|\.\.\.))"
 )
 
 
-def _strip_code_spans(text: str) -> str:
-    """Unwrap CommonMark inline backtick code spans without mis-pairing unmatched runs."""
+def _scan_code_spans(text: str, *, drop_content: bool = False) -> tuple[str, bool]:
+    """Unwrap or remove CommonMark inline backtick code spans without mis-pairing unmatched runs."""
     out: list[str] = []
+    found = False
     i = 0
     n = len(text)
     while i < n:
@@ -216,12 +218,31 @@ def _strip_code_spans(text: str) -> str:
             out.append(text[i:j])
             i = j
             continue
-        inner = text[j:matched_end]
-        if len(inner) >= 2 and inner[0] == " " and inner[-1] == " " and inner.strip(" "):
-            inner = inner[1:-1]
-        out.append(inner)
+        found = True
+        if not drop_content:
+            inner = text[j:matched_end]
+            if len(inner) >= 2 and inner[0] == " " and inner[-1] == " " and inner.strip(" "):
+                inner = inner[1:-1]
+            out.append(inner)
         i = after_close
-    return "".join(out)
+    return "".join(out), found
+
+
+def _strip_code_spans(text: str) -> str:
+    """Unwrap CommonMark inline backtick code spans without mis-pairing unmatched runs."""
+    return _scan_code_spans(text, drop_content=False)[0]
+
+
+def _is_code_span_only(markdown: str) -> bool:
+    """True when a block or cell holds only backtick code spans and punctuation."""
+    text = markdown
+    for pattern, replacement in BLOCK_PREFIXES:
+        text = pattern.sub(replacement, text)
+    outside, found = _scan_code_spans(text, drop_content=True)
+    if not found:
+        return False
+    outside = EMPTY_LINK.sub("", outside)
+    return not re.search(r"[A-Za-z0-9]", outside)
 
 
 def _parse_fence_open(line: str) -> tuple[str, int] | None:
@@ -458,7 +479,7 @@ def contextual_units(text: str):
             previous = list_intro = table_headers = ""
             expected_next_table_line = 0
             previous_was_list = False
-            if paragraph:
+            if paragraph and not _is_code_span_only(block):
                 yield start, paragraph, block, "", True
             continue
         if kind in ("table_header", "table_row"):
@@ -474,7 +495,7 @@ def contextual_units(text: str):
             list_intro = ""
             previous_was_list = False
             for raw_cell in cells:
-                if not plain(raw_cell):
+                if not plain(raw_cell) or _is_code_span_only(raw_cell):
                     continue
                 for position_in_cell, piece in enumerate(sentences(raw_cell)):
                     context = "\n".join(
@@ -500,21 +521,22 @@ def contextual_units(text: str):
             stripped_block = prefix_pat.sub("", stripped_block, count=1)
         bold_lead_match = re.match(r"^\*\*((?:[^*]|\*(?!\*))+?[.!?])\*\*(?:\s|$)", stripped_block.lstrip())
         bold_lead_plain = plain(bold_lead_match.group(1)) if bold_lead_match else ""
-        for position_in_block, piece in enumerate(sentences(block)):
-            position = paragraph.find(piece)
-            offset = max(0, position - 400) if position >= 0 else 0
-            excerpt = paragraph[offset : offset + 2000]
-            has_bold_lead = position_in_block == 0 and bool(bold_lead_plain) and piece == bold_lead_plain
-            context = "\n".join(
-                part for part in (
-                    f"Heading: {heading[:200]}" if heading else "",
-                    f"List introduction: {list_intro[-600:]}" if list_intro else "",
-                    f"Previous paragraph: {previous[-600:]}" if previous and previous != list_intro else "",
-                    "Lead-in: bold" if has_bold_lead else "",
-                    f"Paragraph: {excerpt}",
-                ) if part
-            )
-            yield start, piece, block, context, position_in_block == 0
+        if not _is_code_span_only(block):
+            for position_in_block, piece in enumerate(sentences(block)):
+                position = paragraph.find(piece)
+                offset = max(0, position - 400) if position >= 0 else 0
+                excerpt = paragraph[offset : offset + 2000]
+                has_bold_lead = position_in_block == 0 and bool(bold_lead_plain) and piece == bold_lead_plain
+                context = "\n".join(
+                    part for part in (
+                        f"Heading: {heading[:200]}" if heading else "",
+                        f"List introduction: {list_intro[-600:]}" if list_intro else "",
+                        f"Previous paragraph: {previous[-600:]}" if previous and previous != list_intro else "",
+                        "Lead-in: bold" if has_bold_lead else "",
+                        f"Paragraph: {excerpt}",
+                    ) if part
+                )
+                yield start, piece, block, context, position_in_block == 0
         previous = paragraph
         previous_was_list = is_list
 

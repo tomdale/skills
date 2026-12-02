@@ -104,3 +104,5 @@
 {"sentence": "A failed check prints red, and a skipped check prints grey beside its duration.", "flag": 1, "category": "cadence", "why": "clipped singular parallel restart"}
 {"sentence": "Controls only appear when they affect the active mode, but keep their previous value when shown again.", "flag": 0, "category": "none", "why": "natural plural spoken phrasing"}
 {"sentence": "Failed checks show up in red, while skipped ones appear in grey next to their duration.", "flag": 0, "category": "none", "why": "natural spoken engineering prose"}
+{"sentence": "Each event reaches the analytics backend alongside session metadata—its route, build SHA, and locale—in batches of up to 50.", "flag": 1, "category": "missing-actor", "why": "data in motion with long aside"}
+{"sentence": "The SDK sends each event to the analytics backend alongside its route, build SHA, and locale in batches of up to 50.", "flag": 0, "category": "none", "why": "named sender with batch metadata"}
