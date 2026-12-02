@@ -10,9 +10,11 @@ test output.
 
 ## Workflow
 
-1. Identify the current PR.
-2. Inspect failing checks.
-3. Pull failed logs for each check.
+1. Identify the current PR and confirm the repository is not archived
+   (`gh repo view --json isArchived`). Stop before waiting on CI or editing if
+   the repository is archived.
+2. Inspect check status, noting failing, `skipped`, and `startup_failure` jobs.
+3. Pull failed logs for each failing check.
 4. Group failures by root cause.
 5. Fix the underlying issue locally.
 6. Re-run the closest local verification you can.
@@ -20,10 +22,11 @@ test output.
 
 ## Core Commands
 
-Find the PR:
+Find the PR and archive state:
 
 ```bash
-gh pr view --json number,state,title,headRefName
+gh pr view --json number,state,title,headRefName,headRefOid
+gh repo view --json isArchived
 ```
 
 Inspect checks:
@@ -46,11 +49,18 @@ gh run view <run-id> --json jobs
 
 ## Working Rules
 
-- Do not treat each failed check as independent until you have grouped them.
-- Prefer fixing a shared root cause over chasing symptoms one by one.
+- Group failing checks before treating them as independent, and fix a shared
+  root cause before chasing individual symptoms.
 - Map remote failures to local commands whenever possible before editing.
-- If the failure is infra-only or permission-related, say so quickly instead of
-pretending it is a code bug.
+- Treat `skipped` jobs, `startup_failure` runs, non-required test jobs that
+  have not finished, and builds configured with `ignoreBuildErrors` as
+  unverified—a green summary does not prove changed code passed a check that
+  did not run.
+- Do not poll CI in unbounded shell `sleep` loops; check archive state first
+  and use a bounded wait (`gh pr checks --watch` with a timeout or targeted
+  status reads).
+- If the failure is infra-only or permission-related, say so quickly alongside
+  the exact failing job and error.
 
 ## What To Extract From Each Failure
 

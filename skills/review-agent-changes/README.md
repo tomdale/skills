@@ -33,12 +33,14 @@ fixes if you explicitly ask.
 
 ## What it does
 
-1. **Pins the comparison and isolates execution.** It records exact base and
-   head SHAs and runs reviewers inside Git-backed disposable detached
-   worktrees (with a dedicated worktree for revert checks, or a scratch
-   extraction for checks that do not require Git history) so tests,
-   reproduction harnesses, and revert checks run without touching your working
-   tree, shared branches, or external systems.
+1. **Checks environment health, pins the comparison, and isolates execution.**
+   It verifies target commits and disk space up front (and repository archive
+   state when GitHub state is involved), avoids whole-tree `git grep` on
+   `blob:none` partial clones, records exact base and head SHAs, and runs
+   reviewers inside Git-backed disposable detached worktrees (with a dedicated
+   worktree for revert checks, or a scratch extraction for checks that do not
+   require Git history) so tests, reproduction harnesses, and revert checks run
+   without touching your working tree, shared branches, or external systems.
 2. **Reads context and locked dependencies.** Each reviewer reads repository
    guidance (`AGENTS.md`, `CLAUDE.md`, contribution guides, design-system and
    CLI-UX docs), the complete diff, nearby unchanged code, and—when the change

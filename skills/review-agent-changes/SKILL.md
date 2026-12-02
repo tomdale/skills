@@ -17,18 +17,25 @@ approves them.
 
 ## Preparation
 
-1. Pin the exact base revision and head commit SHA before reading code. Prefer
-   the branch merge base or repository default branch, and state both commits in
-   every reviewer brief and in the final report.
-2. Read applicable repository guidance before reviewing: `AGENTS.md`,
+1. Run a quick environment check before reading code or spawning reviewers:
+   resolve the target base and head refs locally (preferring the branch merge
+   base or repository default branch via `git rev-parse <base-ref> <head-ref>`),
+   check free disk space (`df -h .`), and—when GitHub state is involved—check
+   `gh repo view --json isArchived` so the audit does not wait on checks or
+   propose writes against an archived repository. On `blob:none` partial
+   clones, scope `git grep` to specific changed paths or use `gh search code`
+   so searching does not fetch large packs into disk.
+2. Pin those exact resolved base and head commit SHAs before reading code, and
+   state both commits in every reviewer brief and in the final report.
+3. Read applicable repository guidance before reviewing: `AGENTS.md`,
    `CLAUDE.md`, contribution guides, package-local instructions, and relevant
    design-system or CLI-UX references.
-3. Read the complete diff and enough nearby unchanged code to understand local
+4. Read the complete diff and enough nearby unchanged code to understand local
    patterns and real consumers. When changed code crosses a package boundary,
    inspect the dependency source at the exact version pinned in the lockfile.
    Inspect tests, configuration, package metadata, release notes, and
    generated-file rules when the diff touches them.
-4. Select the core and specialist lenses below. Each selected lens must have a
+5. Select the core and specialist lenses below. Each selected lens must have a
    meaningful target in the diff.
 
 ## Isolation and Execution
@@ -98,11 +105,24 @@ A clean lens is a valid result.
 ## Parallel Dispatch
 
 When subagents are available, dispatch independent selected lenses in parallel.
-Usually dispatch three to six reviewers.
+Usually dispatch three to six reviewers. Respect the harness's concurrent
+worker limit: dispatch larger panels in bounded waves (or use a durable
+workflow run when the harness supports one), and retry any launch rejected by a
+concurrency cap explicitly so no lens is silently dropped. Wait for workers
+through completion notifications or a native wait command (such as
+`bb thread wait`)—do not poll in shell `sleep` loops.
 
 When dispatching in parallel, assign every selected lens—including
 `readability` and `change-scope`—to a named running subagent so every lens
 produces a dedicated report without deferring lenses to the orchestrator.
+
+When the orchestrator holds merge, approval, or publication judgment, run the
+orchestrator on a strong reasoning model and keep faster, cheaper models for
+bounded read-only fan-out passes. Map reviewer severity labels onto any
+user-stated shipping condition explicitly (for example, do not treat a reviewer
+item labeled `substantive` as clear under a "no substantive issues" rule
+because the reviewer also wrote "not blocking"); ask the user when labels
+disagree with the threshold.
 
 Bundle lenses that share surface area onto one reviewer so subagents do not
 re-read the same files and file look-alike issues. Natural bundles: `behavior`
@@ -139,9 +159,12 @@ specialists, `tests`, `readability`, `compatibility`, `documentation`, then
 
 ## Synthesis
 
-1. Check every reviewer output before counting its lens as complete. If a
-   reviewer returned a stub, truncated text, or a pointer to an earlier block,
-   inspect its full transcript or re-dispatch the lens before summarizing.
+1. Validate every reviewer's final message before counting its lens as
+   complete or clean. If a reviewer returned a stub, truncated or garbled
+   tokens, or a pointer to an earlier block, read its full transcript first to
+   recover the report, and re-dispatch the lens if no complete report exists;
+   never report a lens as having no usable findings without opening the
+   transcript.
 2. If commits landed on the branch while reviewers ran, reconcile findings
    against the current head SHA and re-verify every `High` issue directly on
    the current head before reporting.
