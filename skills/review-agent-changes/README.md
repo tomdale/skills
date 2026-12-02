@@ -33,22 +33,30 @@ fixes if you explicitly ask.
 
 ## What it does
 
-1. **Establishes the comparison.** It resolves a base revision (preferring the
-   merge base or default branch) and tells you in the result what it compared.
-2. **Reads context.** Repository guidance (`AGENTS.md`, `CLAUDE.md`,
-   contribution guides, design-system/CLI-UX docs) plus the complete diff and
-   nearby unchanged code, so findings use real local precedent rather than
-   generic best practice.
-3. **Selects lenses.** It runs the core lenses on any substantive change and
-   adds specialist lenses only where the diff has a real target — it will not
-   run a lens just because one exists.
-4. **Dispatches and synthesizes.** Independent lenses run in parallel when
-   subagents are available; overlapping findings are deduplicated, speculative
-   ones rejected, and the survivors are reported as **High / Medium / Low**
-   priorities.
-5. **Reports clean lenses** explicitly, separates required fixes from optional
-   follow-ups, and says plainly when the audit found nothing — it will not
-   manufacture nits.
+1. **Pins the comparison and isolates execution.** It records exact base and
+   head SHAs and runs reviewers inside Git-backed disposable detached
+   worktrees (with a dedicated worktree for revert checks, or a scratch
+   extraction for checks that do not require Git history) so tests,
+   reproduction harnesses, and revert checks run without touching your working
+   tree, shared branches, or external systems.
+2. **Reads context and locked dependencies.** Each reviewer reads repository
+   guidance (`AGENTS.md`, `CLAUDE.md`, contribution guides, design-system and
+   CLI-UX docs), the complete diff, nearby unchanged code, and—when the change
+   crosses a package boundary—lockfile-pinned dependency source so every
+   reported issue cites local precedent.
+3. **Selects and assigns lenses.** It runs the core lenses on any substantive
+   change, adds specialist lenses where the diff has a real target, and assigns
+   every selected lens (including `readability` and `change-scope`) to a named
+   running reviewer with a neutral brief.
+4. **Dispatches, reconciles, and synthesizes.** Independent lenses run in
+   parallel when subagents are available, reconcile against the current tip if
+   commits landed mid-audit, deduplicate overlapping issues, and rank them as
+   **High / Medium / Low**.
+5. **Closes with a proposed disposition.** It lists examined clean lenses,
+   executed checks and unverified surfaces (including revert-check counts), and
+   proposes an explicit disposition for every **High** and **Medium** issue—fix
+   after approval, publish to the PR or file a tracked issue after approval, or
+   record an explicit deferral.
 
 ## The lenses
 
@@ -57,16 +65,17 @@ Core lenses run on any substantive implementation change:
 - **Behavior and regression risk** — traces changed behavior through real
   callers, error paths, and state transitions.
 - **Readability and house style** — naming, layering, utilities, output, and
-  abstractions measured against local precedent, not taste.
-- **Tests and validation** — distinguishes behavioral coverage from mock-only or
-  implementation-detail tests; checks negative paths.
-- **Change scope** — the diff is coherent, complete, and free of unrelated churn
-  or abandoned work.
+  abstractions measured against local precedent.
+- **Tests and validation** — when a change adds or modifies tests for a fix or
+  behavior change, reverts production hunks in a disposable worktree to check
+  whether those tests fail without the change, and flags boundary mocks, CI
+  skips, and implementation-detail tests.
+- **Change scope** — checks proportionality against the stated goal, diff
+  coherence, delivery completeness, and unrelated churn.
 - **Documentation and durable context** — flags text that preserves
-  implementation-session details instead of durable runtime or architectural
-  context.
-- **Compatibility and cruft** — removes shims protecting unshipped intermediate
-  shapes rather than real consumers.
+  implementation-session details over durable runtime or architectural context.
+- **Compatibility and cruft** — flags shims protecting unshipped intermediate
+  shapes over real consumers.
 
 The specialist lenses are switched on only when the diff touches their domain:
 **CLI UX and machine output**, **data safety**, **dependency
@@ -83,17 +92,19 @@ prose, and `compatibility` decides whether an unshipped shim deserves to exist.
 
 ## What you get out
 
-A consolidated report that starts with the base/head comparison and selected
-lenses, then lists findings by priority. Each finding includes:
+A consolidated report that starts with the base/head SHA comparison and the
+selected lenses with their assigned reviewers, then lists issues by priority.
+Each issue includes:
 
 - priority and `path:line`
 - a concise title
-- concrete evidence and the repository precedent it rests on
-- impact on this implementation
-- the smallest remedy that preserves the intended change
+- provenance (`introduced` by this diff or `inherited` from base)
+- verification mode (`executed` command and result, or `static` code reading)
+- concrete details, local repository precedent, impact, and smallest fix
 
-It ends with the clean lenses, validation already observed (and what is still
-recommended), and optional follow-ups.
+It ends with clean lenses, executed checks and unverified surfaces (including
+revert-check results), and a proposed disposition for every **High** and
+**Medium** issue.
 
 ## What makes it trustworthy
 

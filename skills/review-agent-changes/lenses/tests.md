@@ -1,19 +1,33 @@
 # Tests and Validation
 
 Check that tests assert user-visible or contract-level behavior, including
-negative and failure paths. Identify mocks that can hide incorrect integration,
-and validation claims unsupported by commands that actually ran.
+negative and failure paths. Flag boundary mocks that replace the production
+layer under test (such as mocking a client method above retry or auth
+middleware), conditional skips (`skipIf`, environment guards) that disable the
+only test covering a behavior in CI, and validation claims unsupported by
+commands that ran.
 
-Treat tests as suspect when they only prove that a recently removed API, option,
-or behavior remains absent. A negative test is valuable only when absence is a
-durable contract, safety invariant, compatibility promise, or security boundary.
+For any change that adds or modifies tests for a fix or behavior change, run a
+revert check inside a dedicated disposable worktree: record the baseline
+tracked diff hash and any untracked file hashes, revert only the production
+hunks to base while keeping test changes intact (even when production and test
+code share a file), run the added or modified tests, and record how many fail
+by name. Flag tests that still pass despite the revert as weak coverage.
+Restore the production files to the reviewed snapshot afterward and verify the
+baseline hashes match. When a meaningful revert check cannot run (for example,
+a bug fix with no added or updated tests, or an unavailable local runner),
+state why it did not run.
 
-Prefer outcomes over implementation details. Do not preserve tests that only
-assert private helper calls, internal control flow, incidental request shapes,
-or exact prompt phrasing unless that detail is an intentional, versioned
-contract. For prompts, test the model-visible behavior or durable policy
-requirement rather than wording chosen during the current implementation.
+Treat tests as suspect when they only assert the absence of an API, option, or
+behavior, unless that absence is a durable contract, safety invariant,
+compatibility promise, or security boundary.
 
-Recommend the narrowest missing test or higher-level verification that exposes
-the risk. Update or delete implementation-detail tests that only memorialize an
-abandoned implementation.
+Prefer outcomes over implementation details. Flag tests for removal or rewrite
+when they only assert private helper calls, internal control flow, incidental
+request shapes, or exact prompt phrasing unless that detail is an intentional,
+versioned contract. For prompts, recommend testing the model-visible behavior
+or durable policy requirement, leaving incidental phrasing unchecked.
+
+Recommend the narrowest missing test or higher-level check that exposes the
+risk, and recommend updating or deleting implementation-detail tests that only
+memorialize an abandoned implementation.
