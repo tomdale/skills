@@ -2,6 +2,8 @@
 
 A writing standard and sentence checker for coding agents.
 
+Good technical writing sounds like the person who did the work explaining it to someone who needs it, using concrete subjects, plain verbs, and checkable facts to say what happened and what to do next.
+
 [SKILL.md](SKILL.md) sets out the rules and before/after examples for technical prose: READMEs, design docs, PR descriptions, commit messages, review notes, and agent instructions. It works inside any coding agent and doesn't need an API key or network call.
 
 The optional `voicecheck` CLI sends each sentence in a Markdown file to Vercel AI Gateway (`AI_GATEWAY_API_KEY`) and flags sentences that break the standard.
