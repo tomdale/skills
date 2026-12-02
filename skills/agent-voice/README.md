@@ -1,8 +1,10 @@
 # agent-voice
 
-A writing standard and linter that stop coding agents from writing padded, evasive technical prose.
+A writing standard and sentence checker for coding agents.
 
-[SKILL.md](SKILL.md) lists the writing rules and before/after examples. The bundled `voicecheck` CLI runs a decision model over every sentence of a Markdown file and flags the ones that break them.
+[SKILL.md](SKILL.md) sets out the rules and before/after examples for technical prose: READMEs, design docs, PR descriptions, commit messages, review notes, and agent instructions. It works inside any coding agent and doesn't need an API key or network call.
+
+The optional `voicecheck` CLI sends each sentence in a Markdown file to Vercel AI Gateway (`AI_GATEWAY_API_KEY`) and flags sentences that break the standard.
 
 ```diff
 - Finding: auto-repeat reads a stale position (observed).
@@ -20,10 +22,6 @@ A writing standard and linter that stop coding agents from writing padded, evasi
 - The launch is gated on approval.
 + A person approves the launch before it starts.
 ```
-
-Built for technical prose: READMEs, design docs, PR descriptions, commit messages, review write-ups, Notion or Google Docs pages, chat replies, and `AGENTS.md`.
-
-`SKILL.md` works inside any agent with no API key or network call. `voicecheck` is optional; it sends text excerpts to Vercel AI Gateway and requires `AI_GATEWAY_API_KEY`.
 
 ## Install
 
@@ -55,21 +53,25 @@ ln -s "$PWD/skills/agent-voice" ~/.agents/skills/agent-voice
 
 </details>
 
-### Enable `voicecheck` (optional)
+### Turning on `voicecheck`
 
-`voicecheck` runs on Python 3.9+ using only the standard library. Export a Vercel AI Gateway key to turn it on:
+`voicecheck` runs on Python 3.9+ with no third-party dependencies. Export a Vercel AI Gateway key to enable it:
 
 ```sh
 export AI_GATEWAY_API_KEY="your-key"
 ```
 
-Coding agents invoke `scripts/voicecheck` directly from the installed skill directory, so they need no `PATH` setup. Symlink it onto your `PATH` if you also want bare `voicecheck` in your shell (`ln -s ~/.agents/skills/agent-voice/scripts/voicecheck ~/.local/bin/voicecheck`).
+Coding agents invoke `scripts/voicecheck` directly from the installed skill directory, so they don't need it on `PATH`. If you also want bare `voicecheck` in your shell, symlink it onto your `PATH`:
+
+```sh
+ln -s ~/.agents/skills/agent-voice/scripts/voicecheck ~/.local/bin/voicecheck
+```
 
 ## Usage
 
-### Apply automatically on docs and PRs
+### Applying the skill automatically
 
-Optional, helpful if you have many skills installed—add one line to your global `AGENTS.md` or `CLAUDE.md` so the agent applies `agent-voice` on incidental docs and commits without running `voicecheck` on chat replies:
+When you have many skills installed, an agent may not load `agent-voice` on every README edit or commit message. Add a reminder to your global `AGENTS.md` or `CLAUDE.md` so the agent checks files and PRs while skipping `voicecheck` on chat replies:
 
 ```markdown
 Before writing prose for a file or external artifact (docs, READMEs, PRs,
@@ -77,32 +79,32 @@ commits, or agent instructions), read the `agent-voice` skill and run its
 `voicecheck` script on the draft. Skip `voicecheck` for in-session chat replies.
 ```
 
-### Run `voicecheck`
-
-Invoke `scripts/voicecheck` from the skill directory, or `voicecheck` if symlinked onto your `PATH`:
+### Running `voicecheck`
 
 ```sh
-# One or more files (parsed independently with clickable path:line locations)
+# Check one or more files
 voicecheck README.md docs/design.md
 
-# Edited slice only (full file still parsed for Markdown context)
+# Check only edited line ranges
 voicecheck --lines 120-160 docs/design.md
 voicecheck --lines 10-20,120-160 docs/design.md
 
-# Order by file/line instead of probability, or include hints and model ID
+# Sort by file and line, or include hints and the model ID
 voicecheck --sort line draft.md
 voicecheck -v draft.md
 
-# Piped text, such as a commit message
+# Check piped text, such as a commit message
 git log -1 --format=%B | voicecheck -
 
-# Scripting and custom models
+# Machine-readable output, quiet mode, or a different model
 voicecheck --json draft.md
 voicecheck --quiet draft.md
 voicecheck --model openai/gpt-6-luna-decisions draft.md
 ```
 
-`--lines` accepts `START-END`, `START-`, `:END`, or a single `LINE` (`:` works in place of `-`), comma-separated or repeated, on one file or stdin. When running inside a coding agent environment (`AI_AGENT`, `AGENT`, `PI_CODING_AGENT`, `CLAUDECODE`, `CODEX_THREAD_ID`, and similar variables), `voicecheck` omits per-item hint lines to save context tokens; pass `-v` to include hints and the model ID, or set `AI_AGENT=0` to opt out.
+`--lines` accepts `START-END`, `START-`, `:END`, or a single `LINE` on one file or stdin. Colons work in place of hyphens, and you can separate ranges with commas or repeat the flag.
+
+When running inside a coding agent, `voicecheck` omits per-item hint lines to save context tokens. It checks `AI_AGENT`, `AGENT`, `PI_CODING_AGENT`, `CLAUDECODE`, `CODEX_THREAD_ID`, and similar environment variables; pass `-v` to include hints and the model ID, or set `AI_AGENT=0` to opt out.
 
 Sample output:
 
@@ -122,26 +124,25 @@ docs/design.md:5  cadence  0.82
 3 flagged (3 sentences, 574ms, $0.0004)
 ```
 
-`voicecheck` sorts results from highest to lowest model probability by default (`--sort line` switches to file/line order) and points each line number at the start of its Markdown block (or the exact row for a table cell). On a TTY without `NO_COLOR`, it adds subtle ANSI styling; when piped, it prints plain text.
+By default, `voicecheck` sorts results from highest to lowest probability; pass `--sort line` for file order. Each line number points to the start of its Markdown block, or to the exact row for a table cell. On a TTY without `NO_COLOR`, output uses bold locations, yellow categories, and dim metadata; piped output is plain text.
 
 | Exit code | Meaning |
 | --- | --- |
-| `0` | Scored every sentence in range; none hit `0.65` with a named category. |
-| `1` | One or more sentences hit `0.65` with a named category. |
+| `0` | Scored every sentence in range; none hit `0.65` with a category. |
+| `1` | At least one sentence hit `0.65` with a category. |
 | `2` | Bad flags or line range, unreadable input, missing `AI_GATEWAY_API_KEY`, or incomplete scoring. |
 
-### The two-step pass
+### Reviewing the output
 
-1. Judge each reported line against `SKILL.md`. Keep factual bounds (`no frames were measured`, `the stage has not started`, `this path runs only in tests`), and rewrite sentences that hide the actor, pad the claim, or frame the writer's confidence.
-2. Scan for document-level rhythm a per-sentence scorer cannot see: consecutive sentences sharing the same length and clause shape, paragraphs narrating the layout, or paragraphs opening with a bold fragment or `It is …`. Re-run `--lines` on revised sections.
+Judge each flagged line against `SKILL.md`: keep factual bounds the reader needs, and rewrite lines that hide the actor or pad the claim. Then read the draft yourself for patterns a single-sentence check can't catch, such as repeated sentence shapes, stacked three-item lists, layout tours, or paragraphs opening with a fragment or `It is …`. Re-run `--lines` on the sections you edited.
 
-## Under the hood
+## How `voicecheck` works
 
-### Eight diagnostic categories
+### Categories
 
-`SKILL.md` covers the full writing standard (including contrast discipline, verdict openers, and rhetorical emphasis during drafting); `voicecheck` classifies flagged sentences into the eight highest-precision automated categories so each hint matches the sentence:
+`SKILL.md` covers the full standard, including contrasts, openers, and emphasis. `voicecheck` checks a narrower set of categories automatically.
 
-| Category | What it catches | Telltale phrasing |
+| Category | What it catches | Example |
 | --- | --- | --- |
 | `ai-tic` | Overused synthetic verbs and jargon | `The launch is gated on approval.` / `The pane gains Overview.` |
 | `missing-actor` | Actorless passives, data moving without a named sender, `says so` | `No vendor code is bundled.` / `Output goes to out/.` |
@@ -152,17 +153,17 @@ docs/design.md:5  cadence  0.82
 | `minimizer` | Minimizing padding | `A row gets no outline at all, only a little padding.` |
 | `cadence` | Clipped singular rule-book phrasing in place of natural spoken prose | `A control shows only while active, and a hidden control keeps its value.` |
 
-### Full-sentence scoring with Markdown context
+### Scoring and Markdown context
 
-`voicecheck` sends every sentence in range to `openai/gpt-6-luna-decisions` on Vercel AI Gateway's `/v1/evaluate` endpoint without filtering through keyword regexes first. Keyword rules miss defects written in ordinary vocabulary and over-flag technical uses of words like `only` or `remains`.
+The parser splits Markdown into headings, paragraphs, list items, and table cells while skipping fenced code blocks and table separator rows. When you pass `--lines`, it still parses the full file first so each scored slice keeps its heading and surrounding paragraph.
 
-The parser splits Markdown into headings, paragraphs, list items, and individual table cells while skipping CommonMark fenced code blocks and table separator rows. Every sentence reaches the model alongside bounded context—its heading, list introduction, previous paragraph, bold lead-in marker, and current paragraph, or its heading, table headers, and row for a table cell—in batches of up to 24 sentences across up to 4 concurrent requests. Passing `--lines RANGE` parses the full file first to preserve that surrounding context while scoring only your edit.
+`voicecheck` sends every sentence in range to `openai/gpt-6-luna-decisions` on Vercel AI Gateway's `/v1/evaluate` endpoint, with no keyword pre-filter, in batches of up to 24 across up to 4 concurrent requests. Alongside each prose sentence, it includes the current heading, any list introduction, the previous paragraph, whether the paragraph opens with a bold lead-in, and the enclosing paragraph; for table cells, it sends the heading, table headers, and row.
 
-`voicecheck` prints a sentence when its problem probability reaches at least `0.65` and the model assigns one of the eight categories, and drops unclassified results.
+`voicecheck` reports a sentence when its problem probability reaches at least `0.65` and the model assigns one of the eight categories; it skips unclassified results.
 
 ## Evals
 
-Three public JSONL datasets under [`scripts/evals/`](scripts/evals/README.md) measure `voicecheck` with zero verbatim overlap against its prompt:
+The public JSONL datasets under [`scripts/evals/`](scripts/evals/README.md) test `voicecheck` without reusing examples from its prompt:
 
 | Suite | Size | Scope | Score at `0.65` |
 | --- | ---: | --- | --- |

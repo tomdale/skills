@@ -144,9 +144,9 @@ say what you do not, and name the step that would settle it, once.
 - Wrong: `So the trigger sits somewhere in the worker session's whole context — instructions dominated by the walkthrough-writing protocol plus seven walkthrough tools — and I cannot yet name the sentence.`
 - Right: `Those two instruction strings are the only part of the worker context that changed the behaviour, so the trigger is inside them. Grepping the protocol for the sentence that fires the plan call would name it.`
 
-A long noun phrase wedged between two em dashes often hides the fact the reader
-needs. Where the aside could stand as its own sentence and holds the point, split
-it out.
+A long aside wedged between em dashes or inside parentheses often hides a flag,
+default, or list the reader needs. When an aside could stand as its own sentence
+or table, pull it out.
 
 "reads as" (in any tense), "feels", "actually" and "genuinely" substitute an
 impression or a verdict for a measurement, and "it reads as deliberate" tells the
@@ -157,6 +157,10 @@ a pattern grates sometimes needs the impression.
 
 - Wrong: `Keep the cap at two cards; it reads as deliberate rather than laggy.`
 - Right: `Keep the cap at two cards; a burst of ten moves the card twice and then stops.`
+
+Polish adjectives ("subtle", "clean", "polished", "seamless") on UI or output
+rate the appearance without saying what the user sees. Say what the code draws
+or prints, such as bold, dim, and colored text on a TTY.
 
 Use a concrete version label such as "Tested on" in place of "Observed". Replace
 "evidence" framing when a concrete label or noun states the fact. Where a tool's
@@ -219,6 +223,12 @@ to use them", "this section describes", and "the glossary closes the handbook"
 tell the reader what the page or headings already show; cut them. Keep sentences
 that state the document's job ("This RFC proposes a queue migration.") or route
 each audience to the sections it needs.
+
+Write headings in the reader's words, stating the topic directly. Skip idioms,
+coined labels, and decorative counts.
+
+- Wrong: `## Under the hood`, `### Five core checks`, `### The two-step pass`
+- Right: `## How it works`, `### Checks`, `### Review steps`
 
 A count in front of a list ("Two things I'd like from you:", "A few notes:")
 tells the reader how many items follow. That earns its words only where the
@@ -292,11 +302,11 @@ over clipped singular rule-book clauses that restart the subject mid-sentence.
 ## In a chat reply
 
 The standard applies to chat replies; skip `voicecheck` for in-session replies
-to avoid extra latency. Lead with the answer. Three sentences need no headings,
-no restatement of the question, and no summary of what you are about to say. Say
-what you ran and what it printed, then what you left undone. When a structured
-component says it better, hand the table, the diff, or the log to the component
-and keep the prose to what the reader cannot see in it.
+to avoid extra latency. Lead with the answer. Three sentences don't need
+headings, a restatement of the question, or a summary of what you are about to
+say. Say what you ran and what it printed, then what you left undone. When a
+structured component says it better, hand the table, the diff, or the log to the
+component and keep the prose to what the reader cannot see in it.
 
 ## Reviewing someone else's prose
 
@@ -311,7 +321,7 @@ in several passes than in one rewrite.
    or external artifact (document, Notion page, Google Doc, README, proposal,
    design doc, review write-up, PR description, commit message, or skill or
    instruction text), or pipe text to `voicecheck -`. Replies written inside a
-   session need no check. `voicecheck` parses each file independently, sends
+   session don't need a check. `voicecheck` parses each file independently, sends
    every sentence with its Markdown context to a decision model, and prints
    flagged sentences ranked by confidence (or document order with `--sort line`);
    it requires `AI_GATEWAY_API_KEY` and exits 2 when the key is missing or
@@ -322,12 +332,13 @@ in several passes than in one rewrite.
    false alarms and judge every flagged sentence against this standard.
 2. Change a sentence only where the flagged word states nothing. "no frames were
    measured", "the stage has not started" and "this path runs only in tests"
-   keep their words. Then read for what no checker sees: whether two sentences
-   in a row share a shape, whether a paragraph is about the document, and
-   whether the hard part of the subject got the long sentence.
+   keep their words. Then read for what no checker sees: consecutive sentences
+   sharing the same shape, subject, or three-item list; paragraphs about the
+   document; and whether the hard part of the subject got the long sentence.
 3. Read the first sentence of every paragraph. If it is a bold or italic
-   fragment, a description of the document's layout, or an "It is …", rewrite it
-   to name the thing that acts.
+   fragment, a verbless pitch line after a heading, a description of the
+   document's layout, or an "It is …", rewrite it to name the thing that acts.
+   A single-line repository tagline under the title is fine.
 4. The sentence that explains a rule pays the most in a document, and the
    statements below apply to every sentence whether or not a checker flags it.
 
