@@ -1,6 +1,6 @@
 # Evidence and sources
 
-Typography guidance mixes measurement, standards, type-designer specifications, and practitioner convention. When explaining a recommendation, say which kind supports it.
+Typography guidance mixes measurement, standards, type-designer specifications, and practitioner convention. When justifying a recommendation in conversation, cite the specific standard (such as WCAG 2.2), study, or convention behind it to avoid presenting practitioner habits as research.
 
 ## What supports each claim
 

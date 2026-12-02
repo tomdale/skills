@@ -10,4 +10,4 @@ Use when asked only to critique a design. Change nothing.
 
 ## Report
 
-For each problem, give its evidence (a screenshot region or source line), what it costs the reader, and the fix you'd make. List matters of taste separately from defects.
+For each problem, point to the screenshot region or source line, state what it costs the reader, and give the fix you'd make. List matters of taste separately from defects.

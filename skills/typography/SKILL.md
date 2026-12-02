@@ -61,4 +61,8 @@ Fluid sizing with `clamp()` and `vw` or `cqi`: viewport terms shrink as users zo
 - Contrast test: every foreground/background pair in every theme, including secondary, disabled, placeholder, link, and code backgrounds.
 - Content test: render real content with the longest strings, every heading level in use, tables, code, and numbers, at the narrowest and widest supported containers. Specimen pages hide the failures.
 
-Report the role inventory, the scale as a table, and which choices follow evidence, standards, or convention.
+In chat, report the role inventory and the scale as a table. When justifying a
+decision in conversation, cite the concrete standard (such as WCAG 2.2), study,
+or convention behind it; omit support-tier labels and "evidence" sections from
+design specs and documentation unless requested so published prose states the
+system directly.
