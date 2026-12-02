@@ -42,30 +42,23 @@ approves them.
 
 Protect shared checkouts and external systems while running checks:
 
-- During the audit, leave the author's working tree, shared branches, and
-  external systems untouched: do not edit the working tree, commit, push, or
+- Leave the author's working tree, shared branches, and external systems
+  untouched during the audit: do not edit the working tree, commit, push, or
   post to GitHub or issue trackers.
-- Create a disposable detached worktree (`git worktree add --detach <tmp-dir>
-  <head-sha>`) so reviewers can run focused tests, typechecks, linters, and
-  reproduction harnesses without touching shared checkouts; when auditing
-  uncommitted changes, apply the working-tree diff and untracked files into the
-  disposable worktree (or use a scratch copy for checks that do not require Git
-  history). Give any reviewer that runs a revert check its own dedicated
-  disposable worktree so parallel reviewers never inspect a mutated tree.
-  Remove every disposable worktree when the audit finishes.
-- For any change that adds or modifies tests for a fix or behavior change,
-  run a revert check inside a dedicated disposable worktree. Record the
-  baseline snapshot first (the tracked diff hash via `git diff <base-sha> |
-  shasum -a 256` plus a hash of any copied untracked files). Revert only the
+- Run reviewers that execute tests, typechecks, linters, or reproduction
+  harnesses in `isolated-exec` (a disposable detached Git worktree at
+  `<head-sha>` with any uncommitted diff and untracked files applied, or a
+  scratch copy when Git history is not needed; remove it when done). Run
+  static-only lenses in `read-only-inspect`.
+- For any change that adds or modifies tests for a fix or behavior change, run
+  a revert check inside a dedicated `mutating-probe` disposable worktree
+  (exclusively owned by that reviewer and deleted afterward). Revert only the
   production hunks to `<base-sha>` while keeping test changes intact—using
   `git checkout <base-sha> -- <prod-paths>` for separate files, or a selective
   hunk revert when tests and production code share a file. Run the added or
-  modified tests and record how many fail by name, then restore the production
-  files to the reviewed snapshot and verify both the tracked diff hash and any
-  untracked files match the baseline (with a clean working tree when auditing
-  committed changes). When a meaningful revert check cannot run (for example,
-  a bug fix without added or updated tests, or a blocked local suite), state
-  why it did not run.
+  modified tests and record how many fail by name. When a meaningful revert
+  check cannot run (for example, a bug fix without added or updated tests, or a
+  blocked local suite), state why it did not run.
 - When a test suite or reproduction command cannot run locally, report that
   command as not run alongside the blocker, and report any static code
   inspection separately.
@@ -104,67 +97,71 @@ A clean lens is a valid result.
 
 ## Parallel Dispatch
 
-When subagents are available, dispatch independent selected lenses in parallel.
-Usually dispatch three to six reviewers. Respect the harness's concurrent
-worker limit: dispatch larger panels in bounded waves (or use a durable
-workflow run when the harness supports one), and retry any launch rejected by a
-concurrency cap explicitly so no lens is silently dropped. Wait for workers
-through completion notifications or a native wait command (such as
-`bb thread wait`)—do not poll in shell `sleep` loops.
+Dispatch independent selected lenses with `parallel-passes` (usually two to
+four bundled reviewers), or `batch-pipeline` when more than four independent
+reviewers are needed. Assign every selected lens—including `readability` and
+`change-scope`—to a named `clean-room` worker rather than deferring lenses to
+the parent session.
 
-When dispatching in parallel, assign every selected lens—including
-`readability` and `change-scope`—to a named running subagent so every lens
-produces a dedicated report without deferring lenses to the orchestrator.
+Match worker roles to the lens bundle:
 
-When the orchestrator holds merge, approval, or publication judgment, run the
-orchestrator on a strong reasoning model and keep faster, cheaper models for
-bounded read-only fan-out passes. Map reviewer severity labels onto any
-user-stated shipping condition explicitly (for example, do not treat a reviewer
-item labeled `substantive` as clear under a "no substantive issues" rule
-because the reviewer also wrote "not blocking"); ask the user when labels
-disagree with the threshold.
+- `precision-reviewer`: `behavior`, `tests` (with `mutating-probe` for revert
+  checks), `concurrency`, `security`, `api-contracts`, `data-safety`, and
+  `performance` (`isolated-exec` when commands run).
+- `systems-reviewer`: `readability`, `change-scope`, `compatibility`,
+  `dependency-boundaries`, `data-policy`, `configuration`, `cli-ux`, and
+  `accessibility`.
+- `fast-worker`: narrow `documentation` and `writing-style` passes
+  (`read-only-inspect`).
+- `vision-reviewer`: rendered UI or screenshot checks when UI changes are
+  verified visually.
+- `adjudicator`: the parent session synthesizing reports, reconciling severity
+  thresholds, and making any shipping recommendation. Map reviewer severity
+  labels onto any user-stated shipping condition explicitly (for example, do
+  not treat an item labeled `substantive` as clear under a "no substantive
+  issues" rule because the reviewer also wrote "not blocking"); ask the user
+  when labels disagree with the threshold.
 
-Bundle lenses that share surface area onto one reviewer so subagents do not
+Bundle lenses that share surface area onto one reviewer so workers do not
 re-read the same files and file look-alike issues. Natural bundles: `behavior`
 with `concurrency`; `compatibility` with `api-contracts`; `data-safety` with
 `data-policy` and `security`; `accessibility` with `cli-ux`; `documentation`
 with `writing-style`, which review the same prose.
 
-Keep every reviewer brief neutral so each reviewer forms an independent
-verdict. Supply:
+Keep every `clean-room` reviewer brief neutral. Supply:
 
-- the pinned base SHA, head SHA, disposable worktree path, and relevant file
+- the pinned base SHA, head SHA, workspace mode and path, and relevant file
   paths;
 - the user's stated goal, ticket invariant, explicit user acceptance criteria,
   and applicable repository guidance;
 - the selected lens files and explicit scope;
 - the isolation rules (no edits to shared checkouts, no commits, no pushes, no
-  external writes; run tests and revert checks inside the disposable worktree);
+  external writes; run tests and revert checks inside the disposable
+  workspace);
 - the required report format: priority, `path:line`, provenance (`introduced`
   by this diff or `inherited` from base with the introducing commit when
   known), verification mode (`executed` with exact command and output, or
   `static` code reading), impact, and smallest fix;
-- an instruction to write the complete report in the final message (never a
-  pointer to an earlier block) and state plainly when a lens is clean.
+- an instruction to write the complete report in the final message and state
+  plainly when a lens is clean.
 
 Omit the author's summary, prior conclusions, reported test counts, and
 author-written acceptance checklists from reviewer briefs. Reviewers must
 derive coverage and correctness from the code, executed checks, and the user's
 stated requirements.
 
-If parallel subagents are unavailable, the orchestrator reviews every selected
-lens sequentially in its own pass (`behavior`, selected safety and domain
-specialists, `tests`, `readability`, `compatibility`, `documentation`, then
-`change-scope`) and lists itself as the reviewer for each pass.
+If the harness supports workers but not parallel dispatch, run the named
+`clean-room` workers sequentially. If the harness has no worker support, review
+every selected lens sequentially in the current session (`behavior`, selected
+safety and domain specialists, `tests`, `readability`, `compatibility`,
+`documentation`, then `change-scope`), list the current session as the reviewer
+for each pass, and disclose that independent `clean-room` execution did not
+run.
 
 ## Synthesis
 
-1. Validate every reviewer's final message before counting its lens as
-   complete or clean. If a reviewer returned a stub, truncated or garbled
-   tokens, or a pointer to an earlier block, read its full transcript first to
-   recover the report, and re-dispatch the lens if no complete report exists;
-   never report a lens as having no usable findings without opening the
-   transcript.
+1. Confirm every worker returned a complete, uncorrupted report (per the
+   harness contract) before counting its lens as complete or clean.
 2. If commits landed on the branch while reviewers ran, reconcile findings
    against the current head SHA and re-verify every `High` issue directly on
    the current head before reporting.

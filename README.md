@@ -31,6 +31,13 @@ My personal agent skills and lightweight workflow helpers. These are written for
 - [verifying-motion](skills/verifying-motion/SKILL.md) — Verify animation work with captured frames, reference comparison, measured motion invariants, and an independent reviewer.
 - [walkthrough](skills/walkthrough/SKILL.md) — Guide a reviewer through a checked-out PR by grouping the diff into conceptual units.
 
+## Harness interface
+
+Skills that delegate work express orchestration patterns, isolation modes, and
+capability roles using the shared contract in [HARNESS.md](HARNESS.md) rather
+than naming host-specific tools or model IDs. Each host harness (or local
+dotfiles adapter) binds those terms to its native tools and current models.
+
 ## Install
 
 ### Individual skills (any agent)

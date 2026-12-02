@@ -81,11 +81,12 @@ decelerate on enter, accelerate on exit. Match the reference first.
 
 ## 4. Get an independent judgment
 
-Spawn a fresh-context subagent on a vision-capable model. Give it only the
-user's own words, the reference sheet, and the result sheet, and ask: does the
-result match, and what visible defects appear (pops, overlaps, inert elements,
-content showing through a moving card). Withhold your explanation of the
-design. Fix the findings, recapture, and repeat until it reports none.
+Dispatch a `single-worker` (`vision-reviewer`, `clean-room`,
+`read-only-inspect`). Give it only the user's own words, the reference sheet,
+and the result sheet, and ask: does the result match, and what visible defects
+appear (pops, overlaps, inert elements, content showing through a moving card).
+Withhold your explanation of the design. Fix the findings, recapture, and
+repeat until it reports none.
 
 ## 5. Report
 

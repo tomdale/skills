@@ -14,16 +14,16 @@ skill, including branch, staging, signing, hook, and commit-agent policies.
 
 ## Use a Git worker when available
 
-When the harness provides subagents, use one for repository inspection and Git
+When the harness supports delegation, dispatch a `single-worker`
+(`fast-worker`, `shared-workspace`) for repository inspection and Git
 execution so the primary conversation receives a compact result instead of
 large status, diff, and command transcripts. First resolve and run the bundled
 `../../scripts/commit-context.sh` relative to this skill directory in one tool
-call, passing the target repository path when needed. Define the worker just in
-time from the adjacent `code-committer.md` reference. Use the harness's native
-subagent mechanism; the reference defines the worker's responsibilities and
-return contract, not harness-specific invocation syntax.
+call, passing the target repository path when needed. Brief the worker from the
+adjacent `code-committer.md` reference, which defines its responsibilities and
+return contract.
 
-If no subagent facility is available, perform the same workflow directly.
+If the harness has no delegation facility, perform the same workflow directly.
 
 ## Workflow
 

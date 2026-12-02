@@ -8,15 +8,13 @@ only test covering a behavior in CI, and validation claims unsupported by
 commands that ran.
 
 For any change that adds or modifies tests for a fix or behavior change, run a
-revert check inside a dedicated disposable worktree: record the baseline
-tracked diff hash and any untracked file hashes, revert only the production
-hunks to base while keeping test changes intact (even when production and test
-code share a file), run the added or modified tests, and record how many fail
-by name. Flag tests that still pass despite the revert as weak coverage.
-Restore the production files to the reviewed snapshot afterward and verify the
-baseline hashes match. When a meaningful revert check cannot run (for example,
-a bug fix with no added or updated tests, or an unavailable local runner),
-state why it did not run.
+revert check inside a dedicated `mutating-probe` disposable worktree: revert
+only the production hunks to base while keeping test changes intact (even when
+production and test code share a file), run the added or modified tests, and
+record how many fail by name. Flag tests that still pass despite the revert as
+weak coverage, then delete the disposable worktree when done. When a meaningful
+revert check cannot run (for example, a bug fix with no added or updated tests,
+or an unavailable local runner), state why it did not run.
 
 Treat tests as suspect when they only assert the absence of an API, option, or
 behavior, unless that absence is a durable contract, safety invariant,

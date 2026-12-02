@@ -37,9 +37,9 @@ fixes if you explicitly ask.
    It verifies target commits and disk space up front (and repository archive
    state when GitHub state is involved), avoids whole-tree `git grep` on
    `blob:none` partial clones, records exact base and head SHAs, and runs
-   reviewers inside Git-backed disposable detached worktrees (with a dedicated
-   worktree for revert checks, or a scratch extraction for checks that do not
-   require Git history) so tests, reproduction harnesses, and revert checks run
+   reviewers in `isolated-exec` disposable worktrees (with a dedicated
+   `mutating-probe` worktree for revert checks, or `read-only-inspect` for
+   static-only lenses) so tests, reproduction harnesses, and revert checks run
    without touching your working tree, shared branches, or external systems.
 2. **Reads context and locked dependencies.** Each reviewer reads repository
    guidance (`AGENTS.md`, `CLAUDE.md`, contribution guides, design-system and
@@ -49,11 +49,14 @@ fixes if you explicitly ask.
 3. **Selects and assigns lenses.** It runs the core lenses on any substantive
    change, adds specialist lenses where the diff has a real target, and assigns
    every selected lens (including `readability` and `change-scope`) to a named
-   running reviewer with a neutral brief.
-4. **Dispatches, reconciles, and synthesizes.** Independent lenses run in
-   parallel when subagents are available, reconcile against the current tip if
-   commits landed mid-audit, deduplicate overlapping issues, and rank them as
-   **High / Medium / Low**.
+   `clean-room` worker when the harness supports workers (or runs sequential
+   passes in the current session and discloses the fallback when it does not).
+4. **Dispatches, reconciles, and synthesizes.** The orchestrator runs
+   independent lenses through `parallel-passes` (or `batch-pipeline` for larger
+   panels) with capability roles matched to each bundle, reconciles reported
+   issues against the current tip if commits landed mid-audit, deduplicates
+   overlapping items as an `adjudicator`, and ranks them as **High / Medium /
+   Low**.
 5. **Closes with a proposed disposition.** It lists examined clean lenses,
    executed checks and unverified surfaces (including revert-check counts), and
    proposes an explicit disposition for every **High** and **Medium** issue—fix
