@@ -4,9 +4,7 @@ A writing standard and sentence checker for coding agents.
 
 Good technical writing sounds like the person who did the work explaining it to someone who needs it, using concrete subjects, plain verbs, and checkable facts to say what happened and what to do next.
 
-[SKILL.md](SKILL.md) sets out the rules and before/after examples for technical prose: READMEs, design docs, PR descriptions, commit messages, review notes, and agent instructions. It works inside any coding agent and doesn't need an API key or network call.
-
-The optional `voicecheck` CLI sends each sentence in a Markdown file to Vercel AI Gateway (`AI_GATEWAY_API_KEY`) and flags sentences that break the standard.
+Prompt instructions alone rarely hold up across a long draft, because coding agents slip back into their default phrasing. `agent-voice` pairs the writing rules and examples in [SKILL.md](SKILL.md) with `voicecheck`, a CLI that runs a fast System 1 decision model over every sentence via Vercel AI Gateway (`AI_GATEWAY_API_KEY`) and flags the lines that need another pass. Use it on READMEs, design docs, PR descriptions, commit messages, review notes, and agent instructions. If you don't configure a key or `voicecheck` can't run, agents still fall back to `SKILL.md` on its own, though they catch less.
 
 ```diff
 - Finding: auto-repeat reads a stale position (observed).
@@ -29,6 +27,18 @@ The optional `voicecheck` CLI sends each sentence in a Markdown file to Vercel A
 
 ```sh
 npx skills add tomdale/skills -s agent-voice
+```
+
+`voicecheck` runs on Python 3.9+ with no third-party dependencies and scores drafts through Vercel AI Gateway. Export a gateway key so agents can run it:
+
+```sh
+export AI_GATEWAY_API_KEY="your-key"
+```
+
+Coding agents invoke `scripts/voicecheck` directly from the installed skill directory, so they don't need it on `PATH`. If you also want bare `voicecheck` in your shell, symlink it onto your `PATH`:
+
+```sh
+ln -s ~/.agents/skills/agent-voice/scripts/voicecheck ~/.local/bin/voicecheck
 ```
 
 <details>
@@ -54,20 +64,6 @@ ln -s "$PWD/skills/agent-voice" ~/.agents/skills/agent-voice
 ```
 
 </details>
-
-### Turning on `voicecheck`
-
-`voicecheck` runs on Python 3.9+ with no third-party dependencies. Export a Vercel AI Gateway key to enable it:
-
-```sh
-export AI_GATEWAY_API_KEY="your-key"
-```
-
-Coding agents invoke `scripts/voicecheck` directly from the installed skill directory, so they don't need it on `PATH`. If you also want bare `voicecheck` in your shell, symlink it onto your `PATH`:
-
-```sh
-ln -s ~/.agents/skills/agent-voice/scripts/voicecheck ~/.local/bin/voicecheck
-```
 
 ## Usage
 
