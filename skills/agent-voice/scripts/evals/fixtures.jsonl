@@ -106,3 +106,9 @@
 {"sentence": "Failed checks show up in red, while skipped ones appear in grey next to their duration.", "flag": 0, "category": "none", "why": "natural spoken engineering prose"}
 {"sentence": "Each event reaches the analytics backend alongside session metadata—its route, build SHA, and locale—in batches of up to 50.", "flag": 1, "category": "missing-actor", "why": "data in motion with long aside"}
 {"sentence": "The SDK sends each event to the analytics backend alongside its route, build SHA, and locale in batches of up to 50.", "flag": 0, "category": "none", "why": "named sender with batch metadata"}
+{"sentence": "The worker stopped after three retries—the queue still held the job.", "flag": 1, "category": "em-dash", "why": "unspaced em-dash clause splice in prose"}
+{"sentence": "The release passed smoke tests — the rollback script never ran.", "flag": 1, "category": "em-dash", "why": "spaced em-dash clause splice in prose"}
+{"sentence": "The migration script — written for Postgres 15 — drops the old column.", "flag": 1, "category": "em-dash", "why": "em-dash parenthetical aside in prose"}
+{"sentence": "src/router.ts — parses HTTP paths and dispatches handlers.", "context": "Heading: Layout", "flag": 0, "category": "none", "why": "list or definition label separator"}
+{"sentence": "Hooks — lifecycle callbacks that run before and after each tool call.", "context": "Heading: Concepts", "flag": 0, "category": "none", "why": "term-description separator in list"}
+{"sentence": "The worker stopped after three retries, so the queue still held the job.", "flag": 0, "category": "none", "why": "comma and conjunction in place of em dash"}

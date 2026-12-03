@@ -16,6 +16,7 @@ Problem categories, from the `agent-voice` skill:
   furniture      section layout tours, unrequested draft metadata, unpinned dates, prose middle dots, or empty count lead-ins
   minimizer      minimizing padding (just, simply, merely, nothing but, gets no X at all)
   cadence        clipped singular rule-book phrasing instead of natural spoken prose
+  em-dash        em dashes used in prose sentences for clause breaks or parenthetical asides
 
 Exit codes: 0 clean (every sentence scored), 1 flagged, 2 error or incomplete scoring.
 """
@@ -145,6 +146,7 @@ FIXES = {
     "furniture": "cut layout narration, unrequested status metadata, middle dots, or empty count lead-ins",
     "minimizer": "cut minimizing words and describe what is there",
     "cadence": "rewrite in natural spoken prose with plural subjects and everyday connectors",
+    "em-dash": "replace em dashes in prose with periods, commas, colons, semicolons, or parentheses",
 }
 
 CRITERIA = {
@@ -157,6 +159,11 @@ CRITERIA = {
     "minimizer": "minimizing padding (just, simply, merely, nothing but, and nothing else, little more than, gets no X at all)",
     "cadence": "clipped singular rule-book prose in a full sentence: stiff intransitive verbs ('shows only while', 'prints blue') or parallel singular clause restarts (not terse table cells or list fragments)",
     "none": "none of these; the sentence states a fact, instruction, constraint, contrast, or static attribute plainly, even when it uses one of the example words in a clean exception",
+}
+
+EM_DASH_CRITERIA = {
+    "problem": "the target uses an em dash ('—') inside a prose sentence to splice clauses or wrap a parenthetical aside",
+    "clean": "the em dash separates a list or definition label from its description ('Term — description', 'file.ts — summary'), appears in a heading or table label, or is inside a quoted UI string or code",
 }
 
 FENCE_OPEN = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
@@ -566,6 +573,7 @@ def units(
             "line": line,
             "sentence": sentence,
             "context": context,
+            "check_em_dash": has_em_dash_outside_code(sentence) and has_em_dash_outside_code(block),
         })
     return collected
 
@@ -664,6 +672,12 @@ def safety_identifier() -> str:
     return "voicecheck-" + hashlib.sha256(f"{account}@{host}".encode()).hexdigest()[:32]
 
 
+def has_em_dash_outside_code(text: str) -> bool:
+    """Return True when text contains an em dash outside inline backtick code spans."""
+    outside_code, _ = _scan_code_spans(text, drop_content=True)
+    return "\u2014" in outside_code
+
+
 def ask(items, model: str, key: str, timeout: float):
     """One request returns a problem/clean decision and a problem family per sentence."""
     questions = {}
@@ -688,6 +702,18 @@ def ask(items, model: str, key: str, timeout: float):
             ),
             "criteria": CRITERIA,
         }
+        if item.get("check_em_dash", has_em_dash_outside_code(item["sentence"])):
+            questions[f"e{index}"] = {
+                "type": "choice",
+                "instructions": (
+                    f"{target} Does the target use an em dash ('—') inside a prose sentence "
+                    "to splice clauses or wrap a parenthetical aside? "
+                    "Answer 'clean' when the em dash separates a list or definition label from "
+                    "its description ('Term — description', 'file.ts — summary'), appears in a "
+                    "heading or table label, or is inside a quoted UI string or code."
+                ),
+                "criteria": EM_DASH_CRITERIA,
+            }
     body = json.dumps(
         {
             "model": model,
@@ -707,6 +733,31 @@ def ask(items, model: str, key: str, timeout: float):
     gateway = (payload.get("providerMetadata") or {}).get("gateway") or {}
     cost = float(gateway.get("cost") or 0) + float(gateway.get("surchargeCost") or 0)
     return answers, cost
+
+
+def _merge_em_dash_answer(g_answer: dict, f_answer: dict, e_answer: dict) -> tuple[dict, dict]:
+    """Fold a per-sentence em-dash check into g/f without shifting other categories."""
+    if not e_answer:
+        return g_answer, f_answer
+    em_score = (e_answer.get("probabilities") or {}).get("problem", 0.0)
+    base_score = (g_answer.get("probabilities") or {}).get("problem", 0.0)
+    base_choice = f_answer.get("choice") or "none"
+    if em_score <= base_score and base_choice in FIXES and base_score >= DEFAULT_THRESHOLD:
+        return g_answer, f_answer
+    if em_score > base_score or (base_choice not in FIXES and em_score >= DEFAULT_THRESHOLD):
+        merged_g = {
+            **g_answer,
+            "probabilities": {
+                **(g_answer.get("probabilities") or {}),
+                "problem": max(base_score, em_score),
+            },
+        }
+        if base_choice not in FIXES or base_score < DEFAULT_THRESHOLD:
+            merged_f = {**f_answer, "choice": "em-dash"}
+        else:
+            merged_f = f_answer
+        return merged_g, merged_f
+    return g_answer, f_answer
 
 
 def score_items(items, model: str, key: str, timeout: float = 60.0):
@@ -743,8 +794,13 @@ def score_items(items, model: str, key: str, timeout: float = 60.0):
         else:
             chunk_answers, chunk_cost = res
             for number in range(len(chunk)):
-                answers[f"g{offset + number}"] = chunk_answers.get(f"g{number}", {})
-                answers[f"f{offset + number}"] = chunk_answers.get(f"f{number}", {})
+                g_ans = chunk_answers.get(f"g{number}", {})
+                f_ans = chunk_answers.get(f"f{number}", {})
+                e_ans = chunk_answers.get(f"e{number}")
+                if e_ans:
+                    g_ans, f_ans = _merge_em_dash_answer(g_ans, f_ans, e_ans)
+                answers[f"g{offset + number}"] = g_ans
+                answers[f"f{offset + number}"] = f_ans
             cost += chunk_cost
         offset += len(chunk)
     return answers, cost, errors

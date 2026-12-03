@@ -150,6 +150,7 @@ Judge each flagged line against `SKILL.md`: keep factual bounds the reader needs
 | `furniture` | Layout tours, unrequested draft metadata, unpinned dates, prose middle dots, empty count lead-ins | `This section describes…` / `Status: draft · 2026-11-09` / `Two things:` |
 | `minimizer` | Minimizing padding | `A row gets no outline at all, only a little padding.` |
 | `cadence` | Clipped singular rule-book phrasing in place of natural spoken prose | `A control shows only while active, and a hidden control keeps its value.` |
+| `em-dash` | Em dashes used in prose sentences for clause breaks or parenthetical asides | `The build finished—the logs stayed empty.` |
 
 ### Scoring and Markdown context
 
@@ -157,7 +158,7 @@ The parser splits Markdown into headings, paragraphs, list items, and table cell
 
 `voicecheck` sends every sentence in range to `openai/gpt-6-luna-decisions` on Vercel AI Gateway's `/v1/evaluate` endpoint, with no keyword pre-filter, in batches of up to 24 across up to 4 concurrent requests. For prose sentences, the script includes the current heading, any list introduction, the previous paragraph, whether the paragraph opens with a bold lead-in, and the enclosing paragraph. For table cells, it includes the heading, table headers, and row.
 
-`voicecheck` reports a sentence when its problem probability reaches at least `0.65` and the model assigns one of the eight categories; it skips unclassified results.
+`voicecheck` reports a sentence when its problem probability reaches at least `0.65` and the model assigns one of the nine categories; it skips unclassified results. For sentences with an em dash outside backtick code spans, the same batch includes a targeted em-dash check so the other eight categories keep their calibration.
 
 ## Evals
 
@@ -165,8 +166,8 @@ The public JSONL datasets under [`scripts/evals/`](scripts/evals/README.md) test
 
 | Suite | Size | Scope | Score at `0.65` |
 | --- | ---: | --- | --- |
-| `fixtures.jsonl` (`voicecheck --selftest`) | 108 | All 8 categories, hard negatives, headings, table cells | `52/52` recall, `0/56` clean false positives |
-| `corpus.jsonl` (`scripts/evals/run.py`) | 738 | 12 personal, 7 major OSS, and 8 community BB/Pi repos (READMEs, PRs, issues), max 8 rows/file | `0.75` F1 (`0.72` prec, `0.79` rec, `0.92` acc) |
+| `fixtures.jsonl` (`voicecheck --selftest`) | 114 | All 9 categories, hard negatives, headings, table cells | `55/55` recall, `0/59` clean false positives |
+| `corpus.jsonl` (`scripts/evals/run.py`) | 738 | 12 personal, 7 major OSS, and 8 community BB/Pi repos (READMEs, PRs, issues), max 8 rows/file | `0.77` F1 (`0.74` prec, `0.81` rec, `0.92` acc) |
 | `heldout.jsonl` (`scripts/evals/run.py --heldout`) | 119 | Frozen, repo/file-disjoint split (8 major OSS + 8 community BB/Pi repos: READMEs, PRs, issues) | `0.77` F1 (`0.81` prec, `0.73` rec, `0.89` acc) |
 
 ```sh

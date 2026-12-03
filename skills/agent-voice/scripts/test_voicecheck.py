@@ -299,12 +299,70 @@ class CorpusTests(unittest.TestCase):
         self.assertEqual(heldout_sents & fixture_sents, set())
 
     def test_prompt_has_no_verbatim_eval_leakage(self):
-        prompt = " ".join([vc.DEVICES, vc.DECISION, " ".join(vc.CRITERIA.values())]).lower()
+        prompt = " ".join([
+            vc.DEVICES,
+            vc.DECISION,
+            " ".join(vc.CRITERIA.values()),
+            " ".join(vc.EM_DASH_CRITERIA.values()),
+        ]).lower()
         for name in ("fixtures.jsonl", "corpus.jsonl", "heldout.jsonl"):
             for row in self._load_jsonl(name):
                 sentence = row["sentence"].strip().lower()
                 if len(sentence.split()) >= 4:
                     self.assertNotIn(sentence, prompt, f"leaked from {name}: {row['sentence']}")
+
+    def test_em_dash_in_code_span_is_skipped_by_units(self):
+        doc = "Print `foo — bar` to stdout.\n\nThe retry finished—the queue stayed full.\n"
+        parsed = vc.units(doc)
+        self.assertEqual(len(parsed), 2)
+        self.assertFalse(parsed[0]["check_em_dash"])
+        self.assertTrue(parsed[1]["check_em_dash"])
+
+    def test_em_dash_merge_promotes_prose_violation_without_overwriting_primary_category(self):
+        g_clean = {"probabilities": {"problem": 0.15}}
+        f_none = {"choice": "none"}
+        e_hit = {"probabilities": {"problem": 0.96}}
+        merged_g, merged_f = vc._merge_em_dash_answer(g_clean, f_none, e_hit)
+        self.assertEqual(merged_g["probabilities"]["problem"], 0.96)
+        self.assertEqual(merged_f["choice"], "em-dash")
+
+        # Keep an existing high-confidence primary category on multi-defect sentences.
+        g_primary = {"probabilities": {"problem": 0.88}}
+        f_primary = {"choice": "missing-actor"}
+        merged_g2, merged_f2 = vc._merge_em_dash_answer(g_primary, f_primary, e_hit)
+        self.assertEqual(merged_g2["probabilities"]["problem"], 0.96)
+        self.assertEqual(merged_f2["choice"], "missing-actor")
+
+        # Clean em-dash evaluation leaves a clean sentence clean.
+        e_clean = {"probabilities": {"problem": 0.12}}
+        merged_g3, merged_f3 = vc._merge_em_dash_answer(g_clean, f_none, e_clean)
+        self.assertEqual(merged_g3["probabilities"]["problem"], 0.15)
+        self.assertEqual(merged_f3["choice"], "none")
+
+    def test_ask_adds_em_dash_question_only_for_em_dash_candidates(self):
+        seen_bodies = []
+
+        class FakeResp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return json.dumps({"answers": {}, "providerMetadata": {"gateway": {"cost": 0}}}).encode()
+
+        def fake_urlopen(req, timeout=60):
+            seen_bodies.append(json.loads(req.data.decode()))
+            return FakeResp()
+
+        items = vc.units("Plain sentence.\n\nPrint `a — b` now.\n\nThe job failed—the lock stayed held.\n")
+        with mock.patch.object(vc.urllib.request, "urlopen", side_effect=fake_urlopen):
+            vc.ask(items, "example/model", "test-key", 10.0)
+        questions = seen_bodies[0]["questions"]
+        self.assertNotIn("e0", questions)
+        self.assertNotIn("e1", questions)
+        self.assertIn("e2", questions)
 
 
 class EvaluatorTests(unittest.TestCase):
