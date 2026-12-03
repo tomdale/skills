@@ -22,9 +22,10 @@ Three JSONL datasets test `voicecheck` against `skills/agent-voice/SKILL.md`.
 
 # End-to-end writing + spirit-grading eval (Sonnet 5.5 writer, Gemini 4 Neon high grader)
 ./writing_eval.py
+./writing_eval.py --scenario cache-postmortem
 ```
 
-`writing_eval.py` runs an isolated Pi writer agent (`vercel-ai-gateway/anthropic/claude-sonnet-5.5` by default) loaded only with this checkout's `agent-voice` skill to draft a 750–1,050-word design and rollout guide from a concrete engineering brief, checks the finished draft with `voicecheck --json`, and then runs an isolated Pi grader agent (`vercel-ai-gateway/google/gemini-4-neon` with `--thinking high`) to grade how well the finished prose adheres to the spirit of `SKILL.md`, including whether it sounds natural rather than over-corrected to dodge linter rules. The script saves `brief.md`, `draft.md`, `grade.json`, `voicecheck.json`, and `report.json` to a temporary directory (or `--out-dir`).
+`writing_eval.py` runs an isolated Pi writer agent (`vercel-ai-gateway/anthropic/claude-sonnet-5.5` by default) loaded only with this checkout's `agent-voice` skill to draft a 750–1,050-word technical document (`webhook-dispatcher` design/rollout guide or `cache-postmortem` incident postmortem, or a custom `--brief-file`), checks the finished draft with `voicecheck --json`, and then runs an isolated Pi grader agent (`vercel-ai-gateway/google/gemini-4-neon` with `--thinking high`) to grade how well the finished prose adheres to the spirit of `SKILL.md` on an anchored 1–10 scale, including whether it sounds natural rather than over-corrected to dodge linter rules. The script saves `brief.md`, `draft.md`, `grade.json`, `voicecheck.json`, and `report.json` to a temporary directory (or `--out-dir`).
 
 File rows in `corpus.jsonl` and `heldout.jsonl` pin a public GitHub commit URL with a `#L<line>` anchor; `run.py` caches the raw file under `~/.cache/voicecheck/corpus-sources` and scores the exact unit and Markdown context `voicecheck` builds at that line. Public GitHub PR and issue rows pin their canonical `/pull/<n>` or `/issues/<n>` URL and use the Markdown context captured when sampled.
 

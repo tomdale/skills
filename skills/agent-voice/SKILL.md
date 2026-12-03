@@ -10,15 +10,17 @@ description: >
 # Agent voice
 
 Prose an agent writes should sound like the person who did the work describing
-it to someone who needs it. Five statements carry that standard. The examples
-under each are what the statements mean on a sentence.
+it to someone who needs it.
 
 ## The subject is the work
 
 Name the thing that acted: a file, a command, a component, a person. A sentence
 whose subject exists in the world can be checked against the world. "The renderer
 prints each check as its own row" gives the verb an owner. "It is printed as a
-row" hides one.
+row" hides one. Keep error codes, events, records, and environments in context
+and name the program or person performing the action ("on a lock conflict, the
+daemon retries"; "during the release, the sync job re-sent requests"; "we hit
+this bug in staging").
 
 Give the observable that lets the reader check the claim: a path, a line number,
 a count, an error string, the field that failed. "The handler reads the index it
@@ -71,7 +73,7 @@ are acceptable when their meaning is clear.
 - Wrong: `With Agent Automations, the pane gains Overview and Agent → Settings.`
 - Right: `Agent Automations adds Overview and Agent → Settings to the pane.`
 - Wrong: `The launch is gated on approval.`
-- Right: `A person approves the launch before it starts.`
+- Right: `A person approves the launch before it starts.` (In an imperative checklist: `Get approval from the release lead before promoting the flag.`)
 - Wrong: `A GitHub rate limit or 5xx during the approval-time recheck read as "outside the directories".`
 - Right: `The approval-time recheck treated a GitHub rate limit or 5xx as "outside the directories".`
 
@@ -108,9 +110,10 @@ behavior.
 
 Name a thing by what it contains or does. A name for the purpose you intend
 ("trust score") or a metaphor ("blast radius") doesn't tell the reader what is
-inside. Name the contents ("builds passed in the last 20"). Use the reader's own
-words and the system's existing ones before coining one. Don't call something
-yours, approved, or verified unless the record shows who or what did it.
+inside. Name the contents ("builds passed in the last 20"). Use the reader's own words and the system's existing ones before coining one.
+Don't call something yours, approved, or verified unless the record shows who or
+what did it, and don't invent policies, gates, or thresholds that the source
+facts don't state.
 
 - Wrong: `Each repo shows a trust score.`
 - Right: `Each repo shows how many of its last 20 builds passed.`
@@ -174,10 +177,13 @@ subject followed by "says so"; identify the actual message or behavior.
 
 ## One claim per sentence
 
-State each fact once. Cut sentences that repeat what the title or an earlier
-sentence already said. State the claim. A correction of an objection nobody
-raised is not a fact, and a bold noun phrase ending in a period is a heading
-pretending to be a sentence. A clause that announces its verdict and stops at a
+State each fact once. A direct contrast between two things is one claim: combine
+it into one sentence with "while" or "but". Cut sentences that repeat what the
+title or an earlier sentence already said; if a follow-up sentence only restates
+a mechanism in different words, state the concrete operational consequence or
+cut it. A correction of an objection nobody raised is not a fact, and a bold
+noun phrase ending in a period at the start of a paragraph or list item is a
+heading pretending to be a sentence. A clause that announces its verdict and stops at a
 colon is that same heading, and a metaphor or verdict opener ("Every fallback is
 a bet against the network", "This patch is the day the scheduler stops guessing")
 stalls the reader before naming what happened. Do not open a section
@@ -224,9 +230,11 @@ recommendation.
 
 "This page shows", "the three switches at the top", "in the order a reply tends
 to use them", "this section describes", and "the glossary closes the handbook"
-tell the reader what the page or headings already show; cut them. Keep sentences
-that state the document's job ("This RFC proposes a queue migration.") or route
-each audience to the sections it needs.
+tell the reader what the page or headings already show; cut them. Also cut intro
+sentences that recite the document's section headings ("It covers setup,
+architecture, failure handling, and open questions."). Keep sentences that state
+the document's job ("This RFC proposes a queue migration.") or route each
+audience to the sections it needs.
 
 Write headings in the reader's words, stating the topic directly. Skip idioms,
 coined labels, and decorative counts.
@@ -245,15 +253,18 @@ reader cannot see the number for themselves. Keep the count when:
   none was missed;
 - later text points at an item by position ("the second option").
 
-Drop the count in every other case. A bullet or numbered list shows its own
-length, and a container word ("things", "points", "notes", "items", "asks")
-says nothing about what the items are. Open with the first item, or state a
-fact about them: "Three tests fail:". A count that disagrees with the items is
-worse than none. Two bullets that hold four questions leave the reader unsure
-how many questions to answer.
+Drop the count in every other case, even when paired with a concrete noun. A
+bullet list, numbered list, or table shows its own length, and a container word
+("things", "points", "notes", "items", "asks") says nothing about what the items
+are. Open directly with the first item, fold a two-item contrast into one
+sentence, or state a concrete result: "Three tests fail:". A count that
+disagrees with the items is worse than none. Two bullets that hold four
+questions leave the reader unsure how many questions to answer.
 
 - Wrong: `Two things I'd like from you:` over two bullets, the second holding three questions.
 - Right: `Which option do you prefer? I'd also like to know why previews share the production database and credentials, and whether anyone still deploys previews against production data.`
+- Wrong: `Two flags change that behavior:` over a two-bullet list.
+- Right: `Passing --quiet hides progress lines, and --json prints machine-readable output.`
 
 A status, date, author, owner, or revision line about the draft appears only
 when a person asks for it. Cut any sentence stating when facts were true or which
@@ -293,8 +304,9 @@ Short turned-down closers ("Opening it is the reader's decision.", "a paragraph
 is never made into a panel.") stop adding information once every paragraph ends
 on one. A semicolon joining an affirmative claim to an unrelated negative is a
 pattern to reconsider, even when both claims are true. Keep closely related
-details together; active prose does not mean breaking every clause into a
-separate sentence. Let the hard part of the subject produce the long sentence.
+details together in one natural sentence, put short asides in parentheses, vary
+consecutive paragraph openings, and use the same imperative mood in every
+numbered step. Let the hard part of the subject produce the long sentence.
 
 Write concise prose the way an engineer explains a system aloud. Prefer natural
 plural subjects, idiomatic verbs, everyday connectors ("while", "but", "when",
@@ -332,6 +344,11 @@ in several passes than in one rewrite.
 
 ## Before sending
 
+Every file or external draft needs two editing passes. `voicecheck` scores one
+sentence at a time and cannot see document-level flow, split contrasts,
+repeated facts across sections, or stiff rewrites made to dodge a flagged word;
+a clean `voicecheck` run is only the halfway point.
+
 1. Run `voicecheck FILE` (or `scripts/voicecheck FILE` from this skill
    directory when `voicecheck` is not on PATH) before writing prose to a file
    or external artifact (document, Notion page, Google Doc, README, proposal,
@@ -346,17 +363,34 @@ in several passes than in one rewrite.
    surrounding Markdown context, `-v` for per-item hints and the model ID,
    `--json` for machine-readable output, and `--help` for all options. Expect
    false alarms and judge every flagged sentence against this standard.
-2. Change a sentence only where the flagged word states nothing. "no frames were
-   measured", "the stage has not started" and "this path runs only in tests"
-   keep their words. Then read for what no checker sees: consecutive sentences
-   sharing the same shape, subject, or three-item list; paragraphs about the
-   document; and whether the hard part of the subject got the long sentence.
-3. Read the first sentence of every paragraph. If it is a bold or italic
-   fragment, a verbless pitch line after a heading, a description of the
-   document's layout, or an "It is …", rewrite it to name the thing that acts.
-   A single-line repository tagline under the title is fine.
-4. The sentence that explains a rule pays the most in a document, and the
-   statements below apply to every sentence whether or not a checker flags it.
+2. Revise a flagged sentence only where the wording hides an actor, adds filler,
+   or breaks the standard. Keep exact factual phrasing like "no frames were
+   measured", "the stage has not started", and "this path runs only in tests".
+3. After `voicecheck` passes, read the finished file back from disk from top to
+   bottom and do one dedicated editorial polish pass for what a single-sentence
+   checker cannot see:
+   - Concrete actors: keep events, status codes, records, and environments in
+     context and name the program, command, or person performing each action.
+   - Direct openings: state the document's purpose or route audiences without
+     reciting section headings; open paragraphs and list items straight on the
+     claim or question (cutting bold or italic fragment lead-ins, verbless pitch
+     lines after headings, empty topic openers, meta-commentary announcing what
+     follows, and "It is …" openers); and omit counts right above a short
+     visible list or table unless the count is a test or failure result. A
+     single-line repository tagline under the title is fine.
+   - Spoken flow: combine direct contrasts in one sentence with "while" or
+     "but", connect closely related facts smoothly with natural connectors
+     ("though", "because", "so") and parenthetical asides, vary how consecutive
+     paragraphs open, and smooth any stiff phrasing written to dodge a flagged
+     word.
+   - Parallel procedures and single-mention facts: keep every step in a numbered
+     procedure in parallel imperative form, and state each fact, test result, or
+     caveat once in the section where it belongs.
+4. If step 3 changed any lines, run `voicecheck` once more on the draft (or the
+   edited `--lines`) to confirm the polish pass stayed clean.
+
+The sentence that explains a rule pays the most in a document, and the
+principles above apply to every sentence whether or not a checker flags it.
 
 The words and shapes this standard flags include `rather than`, `instead of`,
 `X, not Y`, `carry`, unusual `name` verbs, `leverages`, `utilises`, a component

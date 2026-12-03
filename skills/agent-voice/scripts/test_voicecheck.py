@@ -167,6 +167,50 @@ class UnitExtractionTests(unittest.TestCase):
             "Before committing a part the worker writes it as text with ```walkthrough fences.",
             "The plugin tails events.",
         ])
+        self.assertTrue(collected[0]["check_bold_lead"])
+        self.assertFalse(collected[1]["check_bold_lead"])
+
+    def test_bold_lead_in_detection_targets_only_multi_sentence_blocks_and_merges_furniture(self):
+        doc = (
+            "- **Cache invalidation.** The daemon drops expired keys every hour.\n"
+            "- *Retry limits.* The worker stops after six failures.\n"
+            "- **Run migrations before deploying.**\n"
+            "- Plain list item with two sentences. Nothing is bold here.\n"
+        )
+        extracted = vc.units(doc)
+        flagged_candidates = [u["sentence"] for u in extracted if u["check_bold_lead"]]
+        self.assertEqual(flagged_candidates, ["Cache invalidation.", "Retry limits."])
+
+        captured = {}
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return json.dumps({"answers": {}}).encode()
+
+        def fake_urlopen(request, timeout=0):
+            captured["questions"] = json.loads(request.data.decode())["questions"]
+            return FakeResponse()
+
+        with mock.patch.object(vc.urllib.request, "urlopen", side_effect=fake_urlopen):
+            vc.ask(extracted[:3], "test-model", "test-key", 10.0)
+        self.assertIn("b0", captured["questions"])
+        self.assertNotIn("b1", captured["questions"])
+        self.assertIn("b2", captured["questions"])
+
+        merged_g, merged_f = vc._merge_targeted_answer(
+            {"probabilities": {"problem": 0.15}},
+            {"choice": "none"},
+            {"probabilities": {"problem": 0.94}},
+            "furniture",
+        )
+        self.assertEqual(merged_g["probabilities"]["problem"], 0.94)
+        self.assertEqual(merged_f["choice"], "furniture")
 
     def test_nested_fences_follow_commonmark_length_and_char_rules(self):
         text = (
@@ -634,10 +678,84 @@ class GatewayTests(unittest.TestCase):
         err = io.StringIO()
         with mock.patch.dict(os.environ, {"AI_GATEWAY_API_KEY": "test-key"}), \
              mock.patch.object(vc, "ask", side_effect=ask), \
+             mock.patch.object(vc, "check_editorial", return_value=([], 0.0, None)), \
              mock.patch.object(vc.sys, "stdin", io.StringIO(text)), \
              contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             result = vc.main(["voicecheck", "--json", *args])
         return result, json.loads(out.getvalue()), err.getvalue()
+
+    def test_editorial_pass_parses_validates_and_respects_no_editorial(self):
+        doc = "\n".join(f"Sentence {i} explains a concrete detail." for i in range(15)) + "\n"
+        editorial_payload = {
+            "choices": [{
+                "message": {
+                    "content": json.dumps({
+                        "items": [
+                            {
+                                "line": 3,
+                                "category": "count-lead-in",
+                                "quote": "Sentence 2 explains a concrete detail.",
+                                "hint": "Drop the count before the table.",
+                            },
+                            {
+                                "line": 999,
+                                "category": "count-lead-in",
+                                "quote": "Out of range line should be ignored.",
+                                "hint": "Ignore.",
+                            },
+                            {
+                                "line": 4,
+                                "category": "unknown-cat",
+                                "quote": "Invalid category should be ignored.",
+                                "hint": "Ignore.",
+                            },
+                        ]
+                    })
+                }
+            }],
+            "providerMetadata": {"gateway": {"cost": 0.002}},
+        }
+        response = mock.MagicMock()
+        response.__enter__.return_value.read.return_value = json.dumps(editorial_payload).encode()
+        with mock.patch.object(vc.urllib.request, "urlopen", return_value=response):
+            found, cost, err = vc.check_editorial([("doc.md", doc)], "openai/gpt-6-luna", "test-key", 10.0)
+        self.assertIsNone(err)
+        self.assertEqual(cost, 0.002)
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0]["category"], "editorial:count-lead-in")
+        self.assertEqual(found[0]["scope"], "document")
+        self.assertEqual(found[0]["line"], 3)
+
+        def clean_ask(items, model, key, timeout):
+            out = {}
+            for i in range(len(items)):
+                out[f"g{i}"] = {"probabilities": {"problem": 0.05}}
+                out[f"f{i}"] = {"choice": "none"}
+            return out, 0.001
+
+        out_ed = io.StringIO()
+        with mock.patch.dict(os.environ, {"AI_GATEWAY_API_KEY": "test-key"}), \
+             mock.patch.object(vc, "ask", side_effect=clean_ask), \
+             mock.patch.object(vc, "check_editorial", return_value=(found, 0.002, None)) as ed_mock, \
+             mock.patch.object(vc.sys, "stdin", io.StringIO(doc)), \
+             contextlib.redirect_stdout(out_ed):
+            rc = vc.main(["voicecheck", "--json"])
+        self.assertEqual(rc, 1)
+        ed_mock.assert_called_once()
+        data = json.loads(out_ed.getvalue())
+        self.assertEqual(len(data["items"]), 1)
+        self.assertEqual(data["items"][0]["scope"], "document")
+        self.assertEqual(data["items"][0]["hint"], "Drop the count before the table.")
+
+        out_no_ed = io.StringIO()
+        with mock.patch.dict(os.environ, {"AI_GATEWAY_API_KEY": "test-key"}), \
+             mock.patch.object(vc, "ask", side_effect=clean_ask), \
+             mock.patch.object(vc, "check_editorial", return_value=(found, 0.002, None)) as ed_mock2, \
+             mock.patch.object(vc.sys, "stdin", io.StringIO(doc)), \
+             contextlib.redirect_stdout(out_no_ed):
+            rc2 = vc.main(["voicecheck", "--no-editorial", "--json"])
+        self.assertEqual(rc2, 0)
+        ed_mock2.assert_not_called()
 
     def test_request_names_an_end_user(self):
         response = mock.MagicMock()

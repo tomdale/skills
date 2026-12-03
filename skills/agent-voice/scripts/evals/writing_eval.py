@@ -134,7 +134,79 @@ benchmarks that are not listed here:
      or only after 5 dead-lettered deliveries within an hour? Recommendation:
      5 within an hour to avoid paging customers during brief endpoint deploys.
 """,
-    }
+    },
+    "cache-postmortem": {
+        "title": "Edge Session Cache Stampede Postmortem",
+        "brief": """\
+# Engineering brief: Edge session cache stampede postmortem
+
+Audience: infrastructure engineers, product engineering leads, and support leads
+reviewing the 2026-09-14 login outage.
+
+Write a Markdown incident postmortem of roughly 750 to 1,050 words saved to
+`draft.md` in the current directory. Cover impact and timeline, root cause,
+what worked and what failed during response, concrete follow-up fixes with
+owners and dates, and one open architectural question for leadership.
+
+Use every concrete fact below accurately and do not invent metrics, tests, or
+causes that are not listed here:
+
+- Incident window: 2026-09-14 from 14:12 UTC to 14:49 UTC (37 minutes).
+- Customer impact: 18,400 sign-in requests returned HTTP 503 across `us-east-1`
+  and `eu-west-1` (peak error rate 64% at 14:21 UTC). Existing logged-in
+  sessions kept working because edge middleware validates signed JWT cookies
+  locally without calling Redis.
+- Trigger: at 14:10 UTC, platform engineer Sam ran `config-cli apply
+  auth-edge-prod.yaml` to bump `SESSION_CACHE_TTL` from 300s to 900s. A typo
+  in PR #1904 (`services/auth/src/cache.ts:74`) hashed the TTL integer into
+  the Redis key prefix (`sess:v2:<ttl>:<user_id>`), so changing the TTL
+  invalidated 100% of cached session records simultaneously across both regions.
+- Stampede mechanism: `services/auth/src/sessionStore.ts:112-139` had no
+  singleflight deduplication or jittered refresh. All 42 edge pods missed Redis
+  and queried Postgres primary `auth-db-01` directly, driving active connections
+  from 45 to the pool cap of 400 in 90 seconds and exhausting the connection
+  pool (`FATAL: remaining connection slots are reserved`).
+- Alerting and response timeline (UTC):
+  - 14:12: First 503s hit `POST /v1/login`.
+  - 14:15: PagerDuty paged on-call engineer Priya on `auth_login_5xx_high`
+    (threshold >5% for 3 minutes).
+  - 14:21: Error rate peaked at 64%; support opened status page notice.
+  - 14:28: Priya traced the connection spike to `auth-db-01` via `pg_stat_activity`
+    and correlated the timing with Sam's 14:10 config deploy.
+  - 14:33: Sam reverted `SESSION_CACHE_TTL` to 300s via `config-cli rollback
+    auth-edge-prod.yaml`.
+  - 14:39: Redis hit rate recovered from 2% to 91% as keys mapped back to the
+    still-populated `sess:v2:300:*` prefix.
+  - 14:49: Login error rate dropped below 0.2% for 10 consecutive minutes;
+    Priya closed the incident.
+- Dashboard & UI notes during incident:
+  - The Grafana auth overview board (`dashboards/auth-overview.json`) had a
+    Redis hit-rate panel with a thin grey sparkline and no alert threshold line,
+    while the Postgres connection panel had a thick red cap line at 400 and a
+    flashing critical banner. Priya noticed Postgres first and spent 13 minutes
+    checking slow queries before spotting the Redis hit-rate cliff.
+- Follow-up actions (owners & due dates):
+  1. Remove `ttl` from the Redis key prefix in `services/auth/src/cache.ts:74`
+     (owner: Sam, due 2026-09-18).
+  2. Add in-process singleflight coalescing and +/-15% TTL jitter to
+     `services/auth/src/sessionStore.ts` (owner: Priya, due 2026-09-25).
+  3. Add a Redis hit-rate drop alert (<60% for 2 minutes) and red threshold
+     line to `dashboards/auth-overview.json` (owner: Devon, due 2026-09-22).
+  4. Add a CI check in `config-cli` that warns when a config diff changes a
+     cache key prefix (owner: Sam, due 2026-10-02).
+- Testing gaps discovered:
+  - Load tests in `tests/load/login.js` only run against a pre-warmed Redis
+    cluster and have never simulated a cold-cache flush under production QPS.
+  - `config-cli apply` has no dry-run staging soak for TTL-only changes because
+    the pipeline classified YAML value edits as low-risk.
+- Open decision for engineering leadership:
+  - Should `services/auth` fail open to read replicas (`auth-db-ro-01`, up to
+    3s replication lag) when `auth-db-01` hits 80% pool utilization, or shed
+    excess login traffic with HTTP 429 and `Retry-After: 5`? Recommendation:
+    shed with HTTP 429 + `Retry-After: 5` because read replicas can serve
+    stale revoked passwords for up to 3 seconds.
+""",
+    },
 }
 
 
@@ -170,6 +242,17 @@ def build_grader_prompt(brief_path: str, draft_path: str) -> str:
         "(`A failed delivery prints...`, `A button ... must not be...`, formal `has no X of "
         "its own`), uniform sentence lengths, or repetitive paragraph templates instead of "
         "sounding like the engineer who did the work explaining it aloud to a teammate.\n\n"
+        "Score `overall_score` on this anchored 1-10 scale:\n"
+        "- 9-10: Reads unmistakably like a sharp engineer explaining the system aloud; concrete "
+        "actors throughout, natural rhythm, zero LLM filler or structural scaffolding, and at most "
+        "1-2 minor polish tweaks.\n"
+        "- 8: Strong, natural engineering prose that clearly embodies the spirit of agent-voice, "
+        "with only a few localized craft or structure misses.\n"
+        "- 7: Solid pass that follows most of the standard and sounds mostly natural, with a "
+        "handful of recurring craft, actor, or structure slips.\n"
+        "- 5-6: Recognizably LLM-shaped prose (multiple actorless passives, bold-fragment "
+        "lead-ins, layout narration, ascribed intent, or stiff checklist over-correction).\n"
+        "- 1-4: Heavy AI prose habits, evasive framing, or fabricated claims.\n\n"
         "Respond with ONLY a single valid JSON object matching this exact schema (no markdown "
         "commentary outside the JSON):\n"
         "{\n"

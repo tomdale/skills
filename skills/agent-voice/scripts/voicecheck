@@ -35,10 +35,36 @@ import urllib.error
 import urllib.request
 
 EVALUATE_URL = "https://ai-gateway.vercel.sh/v1/evaluate"
+CHAT_URL = "https://ai-gateway.vercel.sh/v1/chat/completions"
 DEFAULT_MODEL = "openai/gpt-6-luna-decisions"
+DEFAULT_EDITORIAL_MODEL = "openai/gpt-6-luna"
 DEFAULT_THRESHOLD = 0.60
+EDITORIAL_MIN_SENTENCES = 12
 BATCH_SIZE = 24
 MAX_WORKERS = 4
+EDITORIAL_CATEGORIES = (
+    "count-lead-in",
+    "split-contrast",
+    "choppy-stub",
+    "non-actor-subject",
+    "intro-or-table-tour",
+    "structure-flow",
+    "repetitive-openings",
+)
+EDITORIAL_PROMPT = (
+    "Audit this Markdown document for document-level prose issues that a single-sentence classifier misses.\n"
+    "Flag ONLY clear, high-confidence instances of these seven issues (return {\"items\": []} if clean; never nitpick clean prose):\n"
+    "1. count-lead-in: a count directly above a short visible list, table, or pair of sentences "
+    "(\"Two flags change that.\", \"shows four columns:\", \"Two paths lack tests:\") unless the count itself is a test or failure result (\"Three tests failed:\").\n"
+    "2. split-contrast: two adjacent sentences with the same shape (\"The X has... The Y has...\") splitting a direct visual or behavioral contrast that reads more naturally joined with \"while\" or \"but\".\n"
+    "3. choppy-stub: abrupt short stubs, clipped turned-down closers, or clipped coordination (\"We hit this in QA. Patch #12 fixes it and has not merged.\") or stiff rule-dodging phrasing that sounds unnatural aloud.\n"
+    "4. non-actor-subject: an event, error code, record, table item number, or environment acting in place of a program or person (\"The release sent...\", \"A 404 stops...\", \"Item 1 removes...\", \"QA runs hit...\"). Keep normal program, service, command, and person subjects.\n"
+    "5. intro-or-table-tour: an opening paragraph that recites the document's section list (\"This doc covers setup, architecture, testing, and open questions.\") or a paragraph that walks back through every row of a table right above it. Clean exception: routing different audiences to specific sections is clean.\n"
+    "6. structure-flow: non-parallel grammatical moods in a numbered procedure, a clumsy multi-comma aside where parentheses read cleaner, framing an A-or-B choice as \"do one of the following?\", or a fact or caveat repeated across sections.\n"
+    "7. repetitive-openings: three or more consecutive paragraphs opening with the exact same syntactic template.\n\n"
+    "Return ONLY valid JSON: {\"items\": [{\"line\": <int>, \"category\": \"<one of the 7>\", \"quote\": \"<exact short excerpt>\", \"hint\": \"<one concise actionable rewrite>\"}]}\n\n"
+    "Document:\n"
+)
 SAFETY_IDENTIFIER_ENV = "VOICECHECK_SAFETY_IDENTIFIER"
 AGENT_ENV_VARS = (
     "PI_CODING_AGENT",
@@ -104,14 +130,14 @@ DEVICES = (
     "Clean exceptions: 'honest' for someone else's account, technical 'transparent' (invisible/passthrough), "
     "'deliberately' or 'by design' explaining a team or maintainer's engineering decision ('the maintainers deliberately skip caching'), "
     "plain statements of what is unknown with a next step, and 'actually' contrasting literal user input with abstract labels.\n"
-    "furniture: narrates layout the page or headings already show (section-level tours like 'this section describes', 'this section walks through', 'this page shows', 'the index closes the manual', 'caveats are listed below'), "
+    "furniture: narrates layout the page or headings already show (section-level tours like 'this section describes', 'this section walks through', 'this page shows', 'the index closes the manual', 'caveats are listed below', or intro sentences that recite the document's upcoming section topics like 'this guide describes the rewrite, how it fails, and what operators run'), "
     "adds unrequested draft metadata ('Status: early draft'), states when facts were true without pinning a checkable release, export, or commit ('reflects main in April'), "
     "repeats that a document already labeled a plan, proposal, draft, or RFC is unbuilt or proposed ('nothing below is implemented yet' under an RFC heading), "
     "joins prose items with middle dots ('Auth · Billing · Search'; a literal quoted UI label like '\"Jobs · 2 active\"' or a math dot like '0.5·x' is clean), "
-    "or opens a list with a colon count or vague quantifier before unnamed container words ('Two things to check:', 'A few notes:', 'Several points:'). "
-    "Clean exceptions: stating the whole document's job ('this document specifies the wire protocol', 'this README is a user guide'), routing audiences to sections ('operators read Deploy'), "
+    "or opens a short visible list or table with an empty count lead-in or vague quantifier ('Two things to check:', 'A few notes:', 'Several points:', 'The table shows four columns:', 'Two flags override that schedule:'). "
+    "Clean exceptions: stating the whole document's job without listing its sections ('this document specifies the wire protocol', 'this README is a user guide'), routing audiences to sections ('operators read Deploy'), "
     "pinning a checkable release or commit ('covers v3.1'), status facts the title lacks ('Stage 1 launched in May'), tracking-item status entries, math dots, quoted UI button labels, "
-    "and counts of named facts ('Four checks failed:', 'Two jobs timed out:').\n"
+    "and counts of named results ('Four checks failed:', 'Two jobs timed out:').\n"
     "minimizer: shrinks what it describes with padding words ('just', 'simply', 'merely', 'nothing but', 'and nothing else', 'little more than', 'gets no X at all, only Y'). "
     "Clean exceptions: temporal 'just' ('just merged'), factual 'only' bounds, or 'not at all' answering a binary question.\n"
     "cadence: uses clipped, aphoristic 'rule-book' prose in a full sentence — singular generic subjects ('a/an X ...') paired with stiff intransitive display verbs ('an item shows only while active, and an inactive item keeps its state', 'a diff draws as three bars', 'a row prints blue, and a disabled row prints dim'), "
@@ -158,7 +184,7 @@ CRITERIA = {
     "state-verb": "a component, record, or value said to stay, remain, or retain something instead of describing what it does",
     "ownership": "a software component said to own a task, state, or resource",
     "writer": "writer certainty, candor, field-study words (evidence, observed, finding, inferred, proved, certainty, corroborate), performed doubt, impression words (actually, feels, genuinely — not literal user phrasing), importance openers (worth noting, importantly, crucially), or deliberately/on purpose ascribed to visual appearance (not a named owner's engineering decision)",
-    "furniture": "section-level layout tours, unrequested draft metadata, unpinned branch/month framing, restated proposal status in a labeled RFC/plan, unquoted prose middle-dot chains (not quoted UI button labels), or empty count lead-ins (Two things:, A few notes:)",
+    "furniture": "section-level layout tours or intro sentences reciting the document's section topics, unrequested draft metadata, unpinned branch/month framing, restated proposal status in a labeled RFC/plan, unquoted prose middle-dot chains (not quoted UI button labels), or count lead-ins directly above a short visible list or table ('Two things:', 'A few notes:', 'shows four columns:')",
     "minimizer": "minimizing padding (just, simply, merely, nothing but, and nothing else, little more than, gets no X at all)",
     "cadence": "clipped singular rule-book prose in a full sentence: generic singular subjects ('a/an X ...') with stiff display verbs ('shows only while', 'draws as', 'prints blue'), parallel singular clauses or formal axiom negation ('has no Z of its own', 'never does') across 'and'/'while'/'so'/';', or singular-specimen prohibitions ('a X ... must not be ...') where spoken prose uses plurals, 'while'/'but', 'don't have', or direct imperatives (not noun-phrase fragments without a main verb, terse table cells, or single-clause technical facts)",
     "none": "none of these; the sentence states a fact, instruction, constraint, contrast, or static attribute plainly, even when it uses one of the example words in a clean exception",
@@ -167,6 +193,11 @@ CRITERIA = {
 EM_DASH_CRITERIA = {
     "problem": "the target uses an em dash ('—') inside a prose sentence to splice clauses or wrap a parenthetical aside",
     "clean": "the em dash separates a list or definition label from its description ('Term — description', 'file.ts — summary'), appears in a heading or table label, or is inside a quoted UI string or code",
+}
+
+BOLD_LEAD_IN_CRITERIA = {
+    "problem": "the target is a short bold or italic topic or option label ending in a period at the start of a paragraph or list item before the real sentence (a mini-heading pretending to be a sentence, such as '**Cache invalidation.**', '**Retry limits.**', or '**Drop excess requests.**')",
+    "clean": "the target is a full declarative sentence with its own subject and verb, or a standalone label ending in a colon",
 }
 
 FENCE_OPEN = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
@@ -529,14 +560,23 @@ def contextual_units(text: str):
         stripped_block = block.lstrip()
         for prefix_pat, _ in BLOCK_PREFIXES:
             stripped_block = prefix_pat.sub("", stripped_block, count=1)
-        bold_lead_match = re.match(r"^\*\*((?:[^*]|\*(?!\*))+?[.!?])\*\*(?:\s|$)", stripped_block.lstrip())
-        bold_lead_plain = plain(bold_lead_match.group(1)) if bold_lead_match else ""
+        bold_lead_match = re.match(
+            r"^(?:\*\*((?:[^*]|\*(?!\*))+?[.!?])\*\*|\*(?!\s)([^*\n]+?[.!?])\*(?!\*))(?:\s|$)",
+            stripped_block.lstrip(),
+        )
+        bold_lead_plain = plain(bold_lead_match.group(1) or bold_lead_match.group(2)) if bold_lead_match else ""
         if not _is_code_span_only(block):
-            for position_in_block, piece in enumerate(sentences(block)):
+            block_sentences = sentences(block)
+            for position_in_block, piece in enumerate(block_sentences):
                 position = paragraph.find(piece)
                 offset = max(0, position - 400) if position >= 0 else 0
                 excerpt = paragraph[offset : offset + 2000]
-                has_bold_lead = position_in_block == 0 and bool(bold_lead_plain) and piece == bold_lead_plain
+                has_bold_lead = (
+                    position_in_block == 0
+                    and len(block_sentences) > 1
+                    and bool(bold_lead_plain)
+                    and piece == bold_lead_plain
+                )
                 context = "\n".join(
                     part for part in (
                         f"Heading: {heading[:200]}" if heading else "",
@@ -577,6 +617,7 @@ def units(
             "sentence": sentence,
             "context": context,
             "check_em_dash": has_em_dash_outside_code(sentence) and has_em_dash_outside_code(block),
+            "check_bold_lead": "Lead-in: bold" in context,
         })
     return collected
 
@@ -718,6 +759,18 @@ def ask(items, model: str, key: str, timeout: float):
                 ),
                 "criteria": EM_DASH_CRITERIA,
             }
+        if item.get("check_bold_lead"):
+            questions[f"b{index}"] = {
+                "type": "choice",
+                "instructions": (
+                    f"{target} This short text appeared in bold or italics ending in a period "
+                    "at the start of a paragraph or list item right before the next sentence. "
+                    "Is it a bold or italic topic/option lead-in (a mini-heading pretending to "
+                    "be a sentence, including short verb-phrase option labels like 'Drop requests.')? "
+                    "Answer 'clean' only if it is a full declarative sentence with its own subject and verb."
+                ),
+                "criteria": BOLD_LEAD_IN_CRITERIA,
+            }
     body = json.dumps(
         {
             "model": model,
@@ -743,29 +796,126 @@ def ask(items, model: str, key: str, timeout: float):
     return answers, cost
 
 
-def _merge_em_dash_answer(g_answer: dict, f_answer: dict, e_answer: dict) -> tuple[dict, dict]:
-    """Fold a per-sentence em-dash check into g/f without shifting other categories."""
-    if not e_answer:
+def _merge_targeted_answer(
+    g_answer: dict, f_answer: dict, targeted_answer: dict, category: str
+) -> tuple[dict, dict]:
+    """Fold a per-sentence targeted check into g/f without shifting other categories."""
+    if not targeted_answer:
         return g_answer, f_answer
-    em_score = (e_answer.get("probabilities") or {}).get("problem", 0.0)
+    targeted_score = (targeted_answer.get("probabilities") or {}).get("problem", 0.0)
     base_score = (g_answer.get("probabilities") or {}).get("problem", 0.0)
     base_choice = f_answer.get("choice") or "none"
-    if em_score <= base_score and base_choice in FIXES and base_score >= DEFAULT_THRESHOLD:
+    if targeted_score <= base_score and base_choice in FIXES and base_score >= DEFAULT_THRESHOLD:
         return g_answer, f_answer
-    if em_score > base_score or (base_choice not in FIXES and em_score >= DEFAULT_THRESHOLD):
+    if targeted_score > base_score or (base_choice not in FIXES and targeted_score >= DEFAULT_THRESHOLD):
         merged_g = {
             **g_answer,
             "probabilities": {
                 **(g_answer.get("probabilities") or {}),
-                "problem": max(base_score, em_score),
+                "problem": max(base_score, targeted_score),
             },
         }
         if base_choice not in FIXES or base_score < DEFAULT_THRESHOLD:
-            merged_f = {**f_answer, "choice": "em-dash"}
+            merged_f = {**f_answer, "choice": category}
         else:
             merged_f = f_answer
         return merged_g, merged_f
     return g_answer, f_answer
+
+
+def _merge_em_dash_answer(g_answer: dict, f_answer: dict, e_answer: dict) -> tuple[dict, dict]:
+    """Fold a per-sentence em-dash check into g/f without shifting other categories."""
+    return _merge_targeted_answer(g_answer, f_answer, e_answer, "em-dash")
+
+
+def _extract_json_object(text: str) -> dict:
+    stripped = text.strip()
+    fence = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", stripped, re.DOTALL)
+    if fence:
+        stripped = fence.group(1).strip()
+    else:
+        start = stripped.find("{")
+        end = stripped.rfind("}")
+        if start != -1 and end > start:
+            stripped = stripped[start : end + 1]
+    data = json.loads(stripped)
+    if not isinstance(data, dict):
+        raise ValueError("editorial response must be a JSON object")
+    return data
+
+
+def check_editorial(
+    sources: list[tuple[str, str]],
+    model: str,
+    key: str,
+    timeout: float = 45.0,
+) -> tuple[list[dict], float, str | None]:
+    """Run a fast whole-document editorial pass for cross-sentence and layout smells."""
+    findings: list[dict] = []
+    total_cost = 0.0
+    for file_index, (source_name, source_text) in enumerate(sources):
+        lines = source_text.splitlines()
+        if not lines:
+            continue
+        numbered = "\n".join(f"{i + 1}: {line}" for i, line in enumerate(lines))
+        body_obj: dict = {
+            "model": model,
+            "messages": [{"role": "user", "content": EDITORIAL_PROMPT + numbered}],
+            "providerOptions": {"gateway": {"safetyIdentifier": safety_identifier()}},
+        }
+        if model.startswith("openai/"):
+            body_obj["reasoning_effort"] = "low"
+        else:
+            body_obj["temperature"] = 0
+        request = urllib.request.Request(
+            CHAT_URL,
+            data=json.dumps(body_obj).encode(),
+            headers={"content-type": "application/json", "Authorization": f"Bearer {key}"},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                payload = json.loads(response.read())
+        except (urllib.error.URLError, TimeoutError, ValueError) as error:
+            return findings, total_cost, str(error)
+        gateway = (payload.get("providerMetadata") or {}).get("gateway") or {}
+        usage = payload.get("usage") or {}
+        total_cost += float(gateway.get("cost") or usage.get("cost") or 0) + float(gateway.get("surchargeCost") or 0)
+        choices = payload.get("choices") or []
+        content = ((choices[0].get("message") or {}).get("content") or "") if choices else ""
+        try:
+            parsed = _extract_json_object(content)
+        except ValueError as error:
+            return findings, total_cost, f"invalid editorial JSON ({error})"
+        raw_items = parsed.get("items")
+        if not isinstance(raw_items, list):
+            continue
+        for idx, raw in enumerate(raw_items):
+            if not isinstance(raw, dict):
+                continue
+            line_no = raw.get("line")
+            cat = raw.get("category")
+            quote = (raw.get("quote") or "").strip()
+            hint = (raw.get("hint") or "").strip()
+            if (
+                isinstance(line_no, bool)
+                or not isinstance(line_no, int)
+                or not 1 <= line_no <= len(lines)
+                or cat not in EDITORIAL_CATEGORIES
+                or not quote
+            ):
+                continue
+            findings.append({
+                "file": source_name,
+                "file_index": file_index,
+                "offset": 100000 + idx,
+                "line": line_no,
+                "sentence": quote,
+                "category": f"editorial:{cat}",
+                "confidence": 1.0,
+                "hint": hint or f"revise for {cat}",
+                "scope": "document",
+            })
+    return findings, total_cost, None
 
 
 def score_items(items, model: str, key: str, timeout: float = 60.0):
@@ -807,6 +957,9 @@ def score_items(items, model: str, key: str, timeout: float = 60.0):
                 e_ans = chunk_answers.get(f"e{number}")
                 if e_ans:
                     g_ans, f_ans = _merge_em_dash_answer(g_ans, f_ans, e_ans)
+                b_ans = chunk_answers.get(f"b{number}")
+                if b_ans:
+                    g_ans, f_ans = _merge_targeted_answer(g_ans, f_ans, b_ans, "furniture")
                 answers[f"g{offset + number}"] = g_ans
                 answers[f"f{offset + number}"] = f_ans
             cost += chunk_cost
@@ -858,7 +1011,8 @@ def report(
                     "sentence": f["sentence"],
                     "category": f["category"],
                     "confidence": round(f["confidence"], 2),
-                    "hint": FIXES[f["category"]],
+                    "hint": f.get("hint") or FIXES[f["category"]],
+                    **({"scope": f["scope"]} if f.get("scope") else {}),
                 }
                 for f in flagged
             ],
@@ -915,11 +1069,13 @@ def report(
 
     for item in flagged:
         loc = f"line {item['line']}" if item["file"] == "<stdin>" else f"{item['file']}:{item['line']}"
-        prob = f"{item['confidence']:.2f}"
+        prob = "doc" if item.get("scope") == "document" else f"{item['confidence']:.2f}"
         print(f"{fmt_bold(loc)}  {fmt_cat(item['category'])}  {fmt_dim(prob)}")
         print(f"  {item['sentence']}")
-        if show_hints:
-            print(f"  {fmt_dim(FIXES[item['category']])}")
+        if show_hints or item.get("scope") == "document":
+            hint_text = item.get("hint") or FIXES.get(item["category"], "")
+            if hint_text:
+                print(f"  {fmt_dim(hint_text)}")
         print()
 
     if not flagged and complete:
@@ -1021,6 +1177,22 @@ def build_parser() -> argparse.ArgumentParser:
         help=f"AI Gateway decision model ID (default: {DEFAULT_MODEL}).",
     )
     parser.add_argument(
+        "--editorial",
+        action="store_true",
+        help="Always run the whole-document editorial pass, even on short inputs or --lines.",
+    )
+    parser.add_argument(
+        "--no-editorial",
+        action="store_true",
+        help="Skip the whole-document editorial pass and run only single-sentence scoring.",
+    )
+    parser.add_argument(
+        "--editorial-model",
+        default=DEFAULT_EDITORIAL_MODEL,
+        metavar="MODEL",
+        help=f"AI Gateway model ID for the whole-document editorial pass (default: {DEFAULT_EDITORIAL_MODEL}).",
+    )
+    parser.add_argument(
         "--selftest",
         action="store_true",
         help="Check model recall and precision against evals/fixtures.jsonl (requires AI_GATEWAY_API_KEY).",
@@ -1093,9 +1265,28 @@ def main(argv: list[str]) -> int:
     flagged = []
     notes: list[str] = []
 
+    run_editorial = (
+        bool(items)
+        and not parsed.no_editorial
+        and (parsed.editorial or (not line_ranges and len(items) >= EDITORIAL_MIN_SENTENCES))
+    )
+
     if items:
         total_batches = (len(items) + BATCH_SIZE - 1) // BATCH_SIZE
-        answers, cost, errors = score_items(items, parsed.model, key, timeout=60)
+        editorial_items: list[dict] = []
+        editorial_cost = 0.0
+        editorial_error: str | None = None
+        if run_editorial:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                sent_future = pool.submit(score_items, items, parsed.model, key, 60)
+                ed_future = pool.submit(check_editorial, sources, parsed.editorial_model, key, 45)
+                answers, cost, errors = sent_future.result()
+                editorial_items, editorial_cost, editorial_error = ed_future.result()
+        else:
+            answers, cost, errors = score_items(items, parsed.model, key, timeout=60)
+        cost += editorial_cost
+        if editorial_error:
+            notes.append(f"editorial pass skipped ({editorial_error})")
         if errors:
             unit_word = "batch" if total_batches == 1 else "batches"
             notes.append(f"{len(errors)} of {total_batches} {unit_word} failed ({errors[0]})")
@@ -1114,10 +1305,14 @@ def main(argv: list[str]) -> int:
             if category not in FIXES:
                 continue
             flagged.append({**item, "category": category, "confidence": score})
+        seen_flagged = {(f["file"], f["line"], f["sentence"]) for f in flagged}
+        for ed in editorial_items:
+            if (ed["file"], ed["line"], ed["sentence"]) not in seen_flagged:
+                flagged.append(ed)
         if parsed.sort == "line":
             flagged.sort(key=lambda f: (f["file_index"], f["line"], f["offset"]))
         else:
-            flagged.sort(key=lambda f: (-f["confidence"], f["file_index"], f["line"], f["offset"]))
+            flagged.sort(key=lambda f: (1 if f.get("scope") == "document" else 0, -f["confidence"], f["file_index"], f["line"], f["offset"]))
         if missing and not errors:
             notes.append(f"model response omitted scores for {missing} sentence(s)")
 
