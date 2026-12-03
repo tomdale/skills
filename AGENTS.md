@@ -18,7 +18,7 @@ Requirements:
 
 - Keep the skill self-contained and reusable outside this checkout where practical.
 - Use lowercase, hyphenated directory names.
-- Describe worker delegation, workspace isolation, and model capabilities in plain language rather than hardcoding host tools, CLI commands, or model IDs; keep host-specific mappings, model rosters, and scratch paths in local harness configuration. Never run concurrent mutating workers on the same live files (to prevent conflicting edits), and require explicit user approval of the exact content on an always-visible surface before workers or orchestrators publish to external systems.
+- Describe worker delegation, workspace isolation, and model capabilities in plain language rather than hardcoding host tools, CLI commands, or model IDs; keep host-specific mappings, model rosters, and scratch paths in local harness configuration. Never run concurrent mutating workers on the same live files (to prevent conflicting edits), and show the user the exact content and get explicit approval before workers or orchestrators publish to external systems.
 - Update plugin metadata or documentation only when the plugin's distributable contents actually change.
 - Do not put harness-specific authoring notes here unless they are themselves an intentional plugin feature.
 

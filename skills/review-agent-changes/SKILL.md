@@ -13,8 +13,8 @@ committed work.
 Use `pr-feedback` to draft or post GitHub review feedback. Keep the author's
 working tree, shared branches, and external systems untouched during the audit;
 apply fixes only after the audit finishes and the user approves edits, and
-publish nothing to external systems without explicit user approval of the exact
-content on an always-visible surface.
+publish nothing to external systems without showing the user the exact content
+and getting explicit approval first.
 
 ## Preparation
 
