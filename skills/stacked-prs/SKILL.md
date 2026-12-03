@@ -97,12 +97,15 @@ branch this one was built on, confirmed with `gh pr list --head <base>`.
 Review, describe, and diff the layer against that base (`git log <base>..HEAD`,
 `git diff <base>...HEAD`), not trunk.
 
-Opening: agents open each new layer PR in GitHub's browser form so the user
-reviews and edits it before it exists:
+Opening: unless repository, harness, or user instructions specify another
+explicit approval and publishing flow (showing the exact PR content for
+approval before publishing), agents open each new layer PR in GitHub's browser
+form so the user reviews and edits it before it exists:
 `gh pr create --web --base <base> --head <branch> --title <title> --body-file <file>`.
-Tell the user to choose the form's stack option before submitting: **Create
-stack** for the second layer of a new stack, **Add to stack** for a new top of
-an existing stack. The bottom layer is an ordinary PR against trunk.
+When using the browser form, tell the user to choose the form's stack option
+before submitting: **Create stack** for the second layer of a new stack, **Add
+to stack** for a new top of an existing stack. The bottom layer is an ordinary
+PR against trunk.
 
 Linking: `gh stack submit` and `gh stack link` update bases and link existing
 PRs into the stack, including a layer PR submitted without joining it; GitHub's
@@ -112,14 +115,15 @@ none, so agents run them once every layer has a PR, except in unattended
 automation such as CI. Users who prefer the CLI create PRs themselves in
 `gh stack submit`'s interactive editor in their own terminal.
 
-Titles and descriptions: draft PR titles and descriptions with the
+Titles and descriptions: load and follow `$tdx:write-pr` (using `--base <base>`
+with `branch-context.sh`) and draft titles and descriptions with the
 prose-writing model when available. GitHub's stack UI shows each PR's stack
 membership and position, so the title and description cover only this layer's
-diff against its base, and the description opens with what this layer changes. Stack
-placement text, such as "Stacked on #12 (→ #11 → `main`)", duplicates that UI;
-leave it out. Mention another layer only when reviewing this one depends on
-it, and say what the reviewer needs from it, for example "Builds on the
-`Session` type added in #12; review that first."
+diff against its base, and the description opens with what this layer changes.
+Stack placement text, such as "Stacked on #12 (→ #11 → `main`)", duplicates
+that UI; leave it out. Mention another layer only when reviewing this one
+depends on it, and say what the reviewer needs from it, for example "Builds on
+the `Session` type added in #12; review that first."
 
 ## Load references by task
 

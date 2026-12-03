@@ -1,113 +1,84 @@
 ---
 name: ship-pr
-description:
-  Create a feature branch when needed, stage and commit changes, push the
-  branch, and open a GitHub pull request in the browser. Use when the user asks
-  to ship a PR, open a PR for current work, commit and push changes, or turn the
-  current branch/worktree into a GitHub pull request.
+description: >
+  Branch, commit, push, and open a GitHub pull request for the current work.
+  Use when asked to ship a PR, open a PR for current work, commit and push
+  changes, or turn the current branch or worktree into a GitHub pull request.
 ---
 
-Perform an end-to-end ship-a-PR workflow for the current repository. Workflow:
-inspect repository state, stop if there is nothing to ship, enforce
-repo-specific prerequisites such as changesets, create or rename the branch if
-the current branch is unsuitable, stage the right changes, write a strong commit
-message and commit, push the branch to origin, explicitly invoke
-$tdx:narrative before drafting any PR title or body text, then open or
-create the GitHub PR in the browser.
+Perform an end-to-end Git shipping workflow for the current repository: inspect
+repository state, verify changesets, ensure a suitable feature branch, commit
+uncommitted changes via `$tdx:commit-changes`, push to origin, draft the PR
+title and description via `$tdx:write-pr`, and open or publish the GitHub PR.
 
-Precedence: this skill is the user's preferred personal shipping workflow.
-Repo-local instructions (AGENTS.md, CLAUDE.md, contributing guides) describe
-general workflows for a repository's contributors; when a repo-local workflow
-convention conflicts with this skill, follow this skill. Mandatory repo
-requirements, such as protected branches and commit signing, remain binding,
-as do the repo conventions this skill adopts below, such as changeset
-prerequisites and visible commit conventions.
+## Precedence
 
-First step: resolve the bundled helper script at
-`../../scripts/branch-context.sh` relative to this skill directory, then call
-the resolved absolute path in a single tool invocation, from the target repo or
-with the repo path as its argument. Use its output as the default inspection
-context before any manual git inspection and before staging, commit, push, or PR
-work. It resolves the base branch and prints commits, changed files,
-`github_repo`, `head_sha`, and precomputed `#diff-<sha256>` anchors for diff
-links.
+This skill is the user's preferred end-to-end shipping workflow. When a
+repo-local workflow guide conflicts with this skill, follow this skill while
+honoring mandatory repository requirements (such as protected branches, commit
+signing, changeset prerequisites, approval gates, and visible commit
+conventions). When repository, harness, or user instructions specify a PR
+approval or publishing workflow, follow those instructions in step 8 in place
+of the default `gh pr` browser commands below.
 
-Stacked PRs: when the branch is a layer of a GitHub stack (tracked by
-`gh stack`, built on another PR's head branch, or the user asks to stack it),
-load $tdx:stacked-prs before any other PR work and follow its "Opening and
-describing a layer's PR" section for the layer's base, diff, PR creation,
-title, and description. Rerun the helper with `--base <base>` and use that
-output for the commits, diff, narrative, and `--base` value below.
+## Workflow
 
-Linear ticket rules: when a Linear ticket ID is available or relevant, include
-it in both the commit message and the PR description. Treat a ticket ID as
-available when it is visible in the branch name, issue title, user request,
-existing commits, changed docs, or other repository context. Use the canonical
-uppercase identifier, such as `ABC-123`. If the ticket ID is already naturally
-present in the commit subject, keep it there; otherwise include it in the commit
-body as a `Linear: ABC-123` trailer. In the PR description, include the same ID
-in a concise issue/reference line or in the narrative where it naturally fits.
-Do not invent a Linear ticket ID, and do not force one in when no relevant ID is
-available.
+1. **Inspect branch context:** resolve `../../scripts/branch-context.sh`
+   relative to this skill directory and run that absolute path in a single tool
+   call (from the target repo or passing the repo path). Stop only when the
+   working tree is clean, the index is clean, and there are no commits ahead of
+   the base branch. If commits are ahead of base with no uncommitted changes,
+   skip directly to push and PR steps.
+2. **Stacked PRs:** when the branch is a layer of a GitHub stack (tracked by
+   `gh stack`, built on another PR's head branch, or the user asks to stack
+   it), load `$tdx:stacked-prs`, follow its `"Opening and describing a layer's
+   PR"` rules, and rerun `branch-context.sh --base <base>` so commits, diff
+   anchors, and `--base` target the parent layer.
+3. **Changesets:** confirm that the changed package or workspace participates
+   in Changesets (through repository docs, changeset config, existing
+   changesets for that package, or package metadata) before creating or
+   requiring a changeset. Do not infer a changeset solely because a
+   `.changeset/` directory exists; ask the user if participation is unclear.
+4. **Branch:** if on detached HEAD, `main`, `master`, or the base branch,
+   create a short kebab-case feature branch (prefixed with the GitHub username
+   when that is local convention) before committing. Keep an existing feature
+   branch only when its name fits the work.
+5. **Commit:** when uncommitted changes belong in the PR, load and follow
+   `$tdx:commit-changes` to stage and commit them (including any relevant
+   Linear ticket ID).
+6. **Push:** push the current branch with upstream tracking
+   (`git push -u origin <branch>`).
+7. **Write PR:** load and follow `$tdx:write-pr` using the `branch-context.sh`
+   output (`github_repo`, `head_sha`, and `#diff-<sha256>` anchors) to produce
+   the PR title and Markdown body.
+8. **Publish:**
+   - If repository, harness, or user instructions specify a PR approval or
+     publishing flow, follow that flow using the title, body, base, and head
+     from step 7, showing the user the exact PR content and getting explicit
+     approval before publishing directly to GitHub.
+   - Otherwise, use the default `gh pr` browser handoff (running `gh pr`
+     commands elevated/unsandboxed so they succeed): write the PR body to a
+     temporary file and pass it via `--body-file`, always passing explicit
+     `--base` and `--head`. Open an existing PR with `gh pr view --web`, or
+     launch the new PR form with `gh pr create --web --base <base> --head
+     <head> --title <title> --body-file <file>`. If the `--web` command fails,
+     stop and report the failure rather than publishing silently. After
+     `gh pr create --web` succeeds, treat the browser handoff as complete (do
+     not poll for a PR URL, since the user submits the browser form
+     asynchronously).
 
-Decision rules: stop only when the working tree is clean, the index is clean,
-and there are no commits ahead of the base branch. If commits are ahead of base
-but there are no uncommitted changes, skip to push-and-PR work.
+## Core commands
 
-Changeset rules: do not infer that a changeset is required solely because a
-`.changeset/` directory exists in the repository. Before generating or requiring
-a changeset, confirm that the changed package or workspace participates in
-Changesets, for example through repository docs, changeset config, existing
-changesets for that package, or package metadata. In monorepos where Changesets
-are used only for unrelated packages, do not create or require a changeset for
-paths outside that scope. If package participation cannot be confirmed from the
-repo context, ask the user instead of generating a changeset.
+`<resolved-absolute-path>/branch-context.sh [--base <branch>] [repo-path]`,
+`gh auth status`, `gh repo view --json nameWithOwner`,
+`gh pr view --json number,state,title,headRefName,url`, `gh pr view --web`,
+`gh pr create --web --base <base> --head <head> --title <title> --body-file <file>`,
+`git push -u origin <branch>`.
 
-Branch rules: if on a detached HEAD, main, master, or the base branch, create a
-feature branch before committing. If already on a feature branch, keep it only
-when the name still matches the work being shipped. If a new branch name is
-needed and the user did not provide one, derive a short kebab-case branch name
-from the changes and prefix it with the GitHub username when that is the local
-convention.
+## Report
 
-Staging and commit rules: stage everything only when all visible changes belong
-in the PR; otherwise stage only the relevant files or hunks. Re-check the staged
-diff before committing if you staged new changes. Follow repo commit conventions
-when visible, else use Conventional Commits: type(scope): subject. Keep the
-subject imperative, specific, and under 72 characters. In the body, explain what
-changed and why; do not narrate implementation trivia or invent intent
-unsupported by the diff. Include the Linear ticket ID according to the Linear
-ticket rules when one is available or relevant.
-
-PR rules: push the current branch with upstream tracking. For all gh pr
-commands, run elevated (unsandboxed) or the command will fail. If a PR already
-exists for the branch, open it with gh pr view --web; otherwise create it with
-gh pr create --web. First save the PR description to a temporary file, then pass
-the path via --body-file. Always pass explicit --base and --head values. Never
-create the PR without --web. If calling the command with --web fails, stop and
-report the problem. Do not attempt to create the PR directly. After gh pr create
---web succeeds, treat the browser handoff as complete: do not check whether the
-PR exists yet, do not poll for a PR URL, and do not fall back to manual non-web
-PR creation, because the user may submit the browser form asynchronously. Before
-writing any PR description text, explicitly invoke $tdx:narrative using the
-`branch-context.sh` output (including `github_repo`, `head_sha`, and precomputed
-`#diff-<sha256>` anchors) to generate a concise, scannable PR body ready for
-`--body-file`. Describe the final branch relative to its base branch, and follow
-$tdx:narrative's full GitHub URL templates when linking conceptual phrases to
-changed files (pull-request diff URLs when updating an existing PR, compare or
-blob URLs before a PR number exists). Include the Linear ticket ID according to
-the Linear ticket rules when one is available or relevant. Derive a concise PR
-title that reflects the overall change, and start the PR body directly with the
-opening paragraph.
-
-Core commands:
-`<resolved-absolute-path>/branch-context.sh [--base <branch>] [repo-path]`, gh auth
-status, gh repo view --json nameWithOwner, gh pr view --json
-number,state,title,headRefName,url, gh pr view --web, gh pr create --web --base
-<base-branch> --head <branch-name>, git push -u origin <branch-name>.
-
-After opening an existing PR, report PR title, PR URL, branch and base branch,
-and final PR body. After launching the new PR form with gh pr create --web,
-report that the browser form is open, include the intended PR title, branch and
-base branch, and final PR body, and make clear that no PR URL exists until the
-user submits the form.
+After publishing or opening an existing PR, report the PR title, PR URL, head
+and base branches, and final PR body. After launching the browser form with
+`gh pr create --web`, report that the form is open along with the intended PR
+title, head and base branches, and final PR body, and note that no PR URL
+exists until the user submits the form.

@@ -6,7 +6,7 @@ My personal agent skills and lightweight workflow helpers. These are written for
 
 - [abstraction-boundaries](skills/abstraction-boundaries/SKILL.md) — Find APIs and module boundaries operating at the wrong level of abstraction and refactor them into a cleaner shape.
 - [agent-voice](skills/agent-voice/SKILL.md) — Review prose against the writing standard and run the bundled voicecheck command.
-- [commit](skills/commit/SKILL.md) — Commit the current work as one coherent change, or propose logical groups when the tree contains unrelated changes.
+- [commit-changes](skills/commit-changes/SKILL.md) — Commit the current work as one coherent change, or propose logical groups when the tree contains unrelated changes.
 - [cruft](skills/cruft/SKILL.md) — Audit a codebase for low-value compatibility code, stale defensive layers, and glue that no longer has a real consumer.
 - [deep-audit](skills/deep-audit/SKILL.md) — Run an adversarial, multi-model, multi-pass audit with independent falsification for high-stakes PRs, releases, or subsystems.
 - [design-ui](skills/design-ui/SKILL.md) — Design UI fitted to its product and content: rank the real content, compose from it, build every state, and verify the render, with references for research, concept exploration, redesign baselines, and critique.
@@ -19,7 +19,7 @@ My personal agent skills and lightweight workflow helpers. These are written for
 - [lawyerify](skills/lawyerify/SKILL.md) — Generate a lawyer-oriented Word document overview of the current PR for legal or compliance review.
 - [minify-prompt](skills/minify-prompt/SKILL.md) — Compress agent memory and instruction files (CLAUDE.md, SKILL.md, system prompts) for maximum information density.
 - [naming-code](skills/naming-code/SKILL.md) — Name types, fields, tables, functions, config keys, flags, and labels by what they hold or do.
-- [narrative](skills/narrative/SKILL.md) — Turn the current branch's diff into a scannable PR description or comment with inline diff links.
+- [narrative](skills/narrative/SKILL.md) — Write a clear, scannable narrative explaining a set of code changes, why they exist, and how the pieces fit together.
 - [pr-feedback](skills/pr-feedback/SKILL.md) — Draft GitHub PR review comments, get explicit user approval for the exact text, and post approved comments through a pending review.
 - [prototyping-ui-motion](skills/prototyping-ui-motion/SKILL.md) — Settle the target and constraints for an animation or interaction, then build a standalone mockup with variants for the user to pick before touching product code.
 - [recap](skills/recap/SKILL.md) — Summarize prior Codex work for a directory from local session transcripts.
@@ -35,6 +35,7 @@ My personal agent skills and lightweight workflow helpers. These are written for
 - [vercel-sandbox-work](skills/vercel-sandbox-work/SKILL.md) — Run isolated, reproducible work like benchmarks and test suites on disposable Vercel Sandbox Linux machines, driven remotely from the local machine.
 - [verifying-motion](skills/verifying-motion/SKILL.md) — Verify animation work with captured frames, reference comparison, measured motion invariants, and an independent reviewer.
 - [walkthrough](skills/walkthrough/SKILL.md) — Guide a user step by step through a set of changes, a pull request, or an area of code in conceptual groups.
+- [write-pr](skills/write-pr/SKILL.md) — Write or update a GitHub PR title and description with scannable narrative prose, verified diff links, Linear ticket references, and CI-gap verification notes.
 
 ## Install
 

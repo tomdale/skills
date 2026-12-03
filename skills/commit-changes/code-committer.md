@@ -1,7 +1,7 @@
 # Code Committer Worker Reference
 
 Use this reference to brief a fast Git execution worker running in the live
-working tree for the `commit` skill. The host harness supplies the worker's
+working tree for the `commit-changes` skill. The host harness supplies the worker's
 native subagent tools.
 
 ## Worker role
@@ -25,8 +25,7 @@ signing, hook, and commit-message policies; use a commit message supplied by
 the parent agent (drafted with the prose-writing model when available) when it
 satisfies those policies, revising it to comply when needed, or otherwise write
 a concise imperative Conventional Commit subject of at most 72 characters and
-an intent-focused body. Do not modify files except as explicitly required by
-the approved task.
+an intent-focused body (including a `Linear: ABC-123` trailer when a Linear ticket ID is supplied or relevant and not already in the subject). Do not modify files except as explicitly required by the approved task.
 
 ## Output contract
 

@@ -4,7 +4,7 @@ This plugin currently bundles:
 
 - `abstraction-boundaries`
 - `agent-voice`
-- `commit`
+- `commit-changes`
 - `cruft`
 - `deep-audit`
 - `design-ui`
@@ -34,6 +34,7 @@ This plugin currently bundles:
 - `vercel-sandbox-work`
 - `verifying-motion`
 - `walkthrough`
+- `write-pr`
 
 Add future personal skills as one directory per skill:
 
