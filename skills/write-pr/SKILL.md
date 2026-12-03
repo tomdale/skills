@@ -35,8 +35,7 @@ membership and position).
 1. Run `../../scripts/branch-context.sh` (resolved relative to this skill
    directory, with `--base <branch>` for a stacked PR) when branch context is
    not already available. It prints commits, changed files, `github_repo`,
-   `head_sha`, open PR metadata, verified Vercel preview deployment URLs when
-   available, and precomputed `#diff-<sha256>` anchors.
+   `head_sha`, `#diff-<sha256>` anchors, and any open PR or Vercel preview URLs.
 2. Read the full text of commit messages on the branch, surrounding
    implementation context, and the diff relative to the PR base branch.
 3. Load and follow `$tdx:narrative` for audience anchoring, conceptual prose,
@@ -72,18 +71,7 @@ Choose the URL target based on PR state:
 
 ## Preview deployment links
 
-- When `branch-context.sh` prints a `== vercel preview deployments ==` section
-  and the diff changes user-visible routes, pages, docs, or UI, include deep
-  links to specific examples of those changes on the preview deployment (link
-  to the affected pages, routes, sections, or anchors, using the root URL only
-  when the change lives on the landing page).
-- In multi-project repositories, match each changed surface to its Vercel
-  project using the `root_directory` column printed by `branch-context.sh`.
-- Prefer the stable git-branch preview URL when available so PR description
-  links reflect follow-up commits; never guess or construct a preview hostname.
-- Skip preview links when `branch-context.sh` finds no verified preview URL or
-  when the diff touches only backend, tooling, or test files with no
-  user-visible surface.
+When `branch-context.sh` prints `== vercel preview deployments ==` and the diff changes user-visible pages, routes, docs, or UI, link specific affected pages, sections, or anchors on the verified preview URL (root URL only for landing-page changes; match multi-project repos by `root_directory`). Prefer the stable git-branch preview URL so links reflect follow-up commits; never guess preview hostnames.
 
 ## Linear tickets
 
