@@ -13,7 +13,8 @@ description:
 Generate a Microsoft Word document that explains the current GitHub PR for
 legal review. The document is for lawyers, not engineers: include technical
 details when they matter to legal review, and omit implementation trivia that
-does not affect counsel's analysis.
+does not affect counsel's analysis. Draft the document's human-facing prose
+with the prose-writing model when available.
 
 ## Output
 

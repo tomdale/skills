@@ -6,6 +6,8 @@ description: Write or review documentation comments for code. Use when adding JS
 # Documentation Comments
 
 Use this skill to write comments that explain what code cannot say itself.
+Draft human-facing documentation comments with the prose-writing model when
+available.
 
 The core rule is: orient, then explain. Start by telling a new reader, in plain
 English, what the thing is in runtime terms, what role it plays, or where it

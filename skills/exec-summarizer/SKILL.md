@@ -6,7 +6,8 @@ description: Summarize technical material for an executive reader who wants subs
 # Executive Summarizer
 
 Use this skill when the output needs to be compressed for a highly technical,
-time-constrained reader.
+time-constrained reader. Draft the summary with the prose-writing model when
+available.
 
 ## Core Requirement
 

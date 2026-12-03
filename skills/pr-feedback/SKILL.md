@@ -1,28 +1,37 @@
 ---
 name: pr-feedback
-description: Draft and post GitHub PR review feedback with user approval. Use when the user asks to review a PR, turn review notes into PR feedback, draft inline GitHub comments, create a pending PR review, approve comments one at a time, or submit a final general review comment.
+description: >
+  Draft, get user approval for, and post GitHub pull request comments through a
+  pending review. Use only when turning review findings or notes into GitHub
+  comments or submitting a PR review; use review-pr to evaluate a PR first.
 ---
 
 # PR Feedback
 
-## Overview
-
-Turn a checked-out PR or existing review notes into high-signal GitHub review
-feedback. Prefer precise inline comments for code-specific concerns, save
-cross-cutting feedback for the final general review comment, and post nothing
-until the user approves the exact wording.
+Turn evaluated PR findings or local review notes into high-signal GitHub review
+comments. Prefer precise inline comments for code-specific concerns, reserve
+the general review body for cross-cutting themes, draft human-facing comment
+text with the prose-writing model, and post nothing until the user explicitly
+approves the exact text, targets, and review event.
 
 ## Prepare
 
-Before drafting comments:
-
-1. Identify the PR with `gh pr view --json number,url,headRefName,baseRefName,title`.
-2. Identify the review base, usually the PR base branch or merge base.
-3. Read the diff, surrounding implementation, relevant tests, and any local
-   review notes. If the user has not already built review context, use the
-   `walkthrough` or `narrative` skill patterns to understand the PR first.
-4. Keep a local list of candidate feedback, grouped as inline comments first and
-   general review themes second.
+1. When handed off from `review-pr`, carry forward the canonical PR URL, base
+   repository, reviewed `headRefOid`, and candidate locations; otherwise look
+   up the PR with `gh pr view`. Always verify the PR's current `headRefOid`,
+   open state, and `gh repo view <base-repo> --json isArchived` before writing.
+   Keep feedback local on archived repositories.
+2. Read the diff, surrounding code, relevant tests, existing PR threads, and
+   any local review notes. If the PR has not been evaluated yet, run
+   `review-pr` when installed (otherwise inspect the diff, callers, and tests
+   directly before drafting); use `walkthrough` only to understand changes or
+   develop local review notes.
+3. Group candidate feedback into inline comments first and general review
+   themes second.
+4. When `agent-voice` is installed, configured, and permitted for the content,
+   run `voicecheck -` on drafted comment bodies and judge each finding against
+   its standard; otherwise review prose manually and note `voicecheck` did not
+   run.
 
 Do not post discovery notes, rough drafts, or unapproved comments to GitHub.
 
@@ -59,15 +68,17 @@ Apply these formatting rules to drafted review comments:
 
 ## Draft Inline Comments
 
-Draft one proposed inline comment at a time. For each proposal, show:
+Show every proposed inline comment in full before posting anything to GitHub:
 
-- The file and nearby code or line being commented on.
+- The file, diff anchor, and nearby code or line range.
 - The exact Markdown body to post, following `Comment Structure`.
-- A short prompt asking the user to approve, edit, or skip.
+- A prompt asking the user to approve, edit, or skip.
 
-Wait for the user's response before proposing or posting the next comment.
-Apply requested wording changes and ask for approval again if the final text
-changed materially.
+Batch related inline comments into one approval pass when presenting a compact
+set of findings, or walk through them one at a time (waiting for the user's
+response before proposing the next comment) when the user prefers iterating
+individually. Wait for explicit approval before posting, and ask for renewed
+approval whenever wording, anchors, or targets change.
 
 Good comments:
 
@@ -90,45 +101,40 @@ Avoid:
 
 ## Use Pending Reviews
 
-Use a pending GitHub PR review for approved inline comments. Do not create
-standalone PR comments unless the user explicitly asks.
+Use a pending GitHub PR review for approved inline comments rather than
+creating standalone PR comments unless the user explicitly asks.
 
-Recommended flow:
-
-1. Create the first pending review with the first approved inline comment using
-   the GitHub REST review creation endpoint.
-2. Keep the pending review id and node id.
-3. For later approved inline comments, append to the existing pending review
-   instead of deleting and recreating it.
-4. Use GitHub GraphQL `addPullRequestReviewComment` when REST cannot append:
-   provide `pullRequestReviewId`, `commitOID`, `path`, `position`, and `body`.
-5. Compute GitHub diff positions from `gh pr diff --patch` or
-   `git diff --unified=3 <base>...HEAD -- <path>`.
+1. Before writing, inspect the authenticated reviewer's existing pending
+   reviews on the PR so you never silently adopt or submit unrelated draft
+   comments.
+2. Compute GitHub diff positions from the aggregate PR diff (`gh pr diff
+   --patch` at the verified `headRefOid`); if the PR head changed since review,
+   revalidate affected anchors and show the updated placement before posting.
+3. Create the pending review with the first approved inline comment via the
+   GitHub REST review creation endpoint, record its id and node id, and append
+   later approved comments to that pending review via GitHub GraphQL
+   `addPullRequestReviewComment` (`pullRequestReviewId`, `commitOID`, `path`,
+   `position`, `body`) when REST cannot append.
 
 If a GitHub API call fails, explain the failure briefly, preserve the approved
 comment text locally, and choose the least surprising recovery path. Do not
 submit the pending review while recovering from comment-posting failures.
 
-## Final Review Comment
+## Final Review Submission
 
-After all inline candidates have been approved, skipped, or exhausted:
+After finishing inline comments (or for a general review with zero inline
+comments):
 
-1. Summarize the pending inline comments for the user.
-2. Draft one general review comment for concerns that do not attach cleanly to a
-   diff line.
-3. Ask the user to approve, edit, or skip the general comment.
-4. Submit the pending review only after the user approves the final general
-   review body or explicitly asks to submit without one.
-
-The general comment connects the inline comments into the larger review theme
-and focuses on the contract needed to evaluate the PR without repeating inline
-walkthroughs. Follow `Comment Structure` for the opening BLUF, formatting, and
-any issue raised directly in the general comment.
+1. Draft the general review body (if any) connecting cross-cutting themes
+   without repeating inline walkthroughs, following `Comment Structure`.
+2. Show the user the destination PR, GitHub review event (`COMMENT`, `APPROVE`,
+   or `REQUEST_CHANGES`), the complete list of pending inline comments to be
+   submitted, and the exact general review body.
+3. Submit the review only after the user explicitly approves that exact
+   destination, event, comment set, and body.
 
 ## Completion
 
-When finished, report:
-
-- The submitted review URL or pending review id.
-- The number of inline comments included.
-- Whether a general review comment was submitted.
+Report the submitted review URL (or pending review id), the GitHub review
+event, the count of inline comments included, and whether a general review
+comment was submitted.

@@ -1,4 +1,0 @@
-interface:
-  display_name: "Walkthrough"
-  short_description: "Guided walkthrough of a large local change set"
-  default_prompt: "Use $walkthrough to walk me through these changes one conceptual group at a time."

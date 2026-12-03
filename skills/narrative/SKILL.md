@@ -6,7 +6,8 @@ description: Generate a clear, scannable narrative of the changes on the current
 # Narrative
 
 Walk a reader with no familiarity with recent development through what this
-branch changes, why it changes it, and where to look in the diff.
+branch changes, why it changes it, and where to look in the diff. Draft the
+PR description or comment with the prose-writing model when available.
 
 ## Preparation
 

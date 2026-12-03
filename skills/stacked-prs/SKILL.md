@@ -112,9 +112,10 @@ none, so agents run them once every layer has a PR, except in unattended
 automation such as CI. Users who prefer the CLI create PRs themselves in
 `gh stack submit`'s interactive editor in their own terminal.
 
-Titles and descriptions: GitHub's stack UI shows each PR's stack membership and
-position, so the title and description cover only this layer's diff against
-its base, and the description opens with what this layer changes. Stack
+Titles and descriptions: draft PR titles and descriptions with the
+prose-writing model when available. GitHub's stack UI shows each PR's stack
+membership and position, so the title and description cover only this layer's
+diff against its base, and the description opens with what this layer changes. Stack
 placement text, such as "Stacked on #12 (→ #11 → `main`)", duplicates that UI;
 leave it out. Mention another layer only when reviewing this one depends on
 it, and say what the reviewer needs from it, for example "Builds on the

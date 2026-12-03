@@ -6,6 +6,7 @@ This plugin currently bundles:
 - `agent-voice`
 - `commit`
 - `cruft`
+- `deep-audit`
 - `design-ui`
 - `documentation-comments`
 - `eradicate-ui-slop`
@@ -21,7 +22,11 @@ This plugin currently bundles:
 - `prototyping-ui-motion`
 - `recap`
 - `refactoring`
-- `review-agent-changes`
+- `review-architecture`
+- `review-changes`
+- `review-migrations`
+- `review-pr`
+- `review-security`
 - `ship-pr`
 - `stacked-prs`
 - `tui-development`

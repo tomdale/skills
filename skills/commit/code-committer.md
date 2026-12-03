@@ -21,9 +21,12 @@ Keep unrelated staged and unstaged work intact.
 Never use broad staging commands such as `git add .`, `git add -A`, or
 `git commit -am`. Do not push or amend existing commits unless explicitly
 requested or required by local instructions. Follow repository-specific branch,
-signing, hook, and commit-message policies. Otherwise use a concise imperative
-Conventional Commit subject of at most 72 characters and an intent-focused body.
-Do not modify files except as explicitly required by the approved task.
+signing, hook, and commit-message policies; use a commit message supplied by
+the parent agent (drafted with the prose-writing model when available) when it
+satisfies those policies, revising it to comply when needed, or otherwise write
+a concise imperative Conventional Commit subject of at most 72 characters and
+an intent-focused body. Do not modify files except as explicitly required by
+the approved task.
 
 ## Output contract
 
