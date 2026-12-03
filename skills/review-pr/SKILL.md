@@ -66,6 +66,24 @@ disclose that fresh-context review did not run.
 - Avoid demanding refactors outside the PR's scope unless a simpler shape
   removes a real bug or maintenance trap.
 
+## Blocking Issue Verification
+
+Before recommending `Request changes`, verify every candidate blocking issue
+with an independent fresh-context agent from a different model family than the
+agent that raised it.
+
+1. Give the verifier the pinned `baseRefOid`, `headRefOid`, candidate claim,
+   and code locations, and instruct it to try to disprove the claim by tracing
+   live callers, configs, guards, and inherited baseline behavior (or running a
+   minimal reproduction inside an isolated sandbox when feasible).
+2. Drop refuted claims, and reclassify claims whose severity or PR-introduced
+   status fails verification as non-blocking notes.
+3. Recommend `Request changes` only when at least one candidate blocking issue
+   passes cross-family verification as blocking.
+4. If the harness cannot run an independent agent from a different model
+   family, label the candidate blocking issues unverified, disclose the missing
+   cross-family check, and recommend `Comment` without requesting changes.
+
 ## Output and Handoff
 
 Present a concise review brief containing:
@@ -74,12 +92,16 @@ Present a concise review brief containing:
   disposition (`Approve`, `Comment`, or `Request changes`);
 - blocking issues first, followed by non-blocking suggestions and clarifying
   questions, each with `path:line`, `introduced` or `inherited`, verification
-  mode (`executed` command or `static`), impact, and suggested fix or question;
+  mode (`executed` command or `static`), impact, suggested fix or question, and
+  (for blocking issues) the finder and verifier model families with the
+  verification outcome;
 - executed checks, unverified surfaces with blockers, and clean passes.
 
 On an archived repository, keep feedback local. Otherwise ask which findings
 the user wants to post and hand off the canonical PR URL, base repository,
-reviewed `headRefOid`, and selected candidate locations to `pr-feedback` when
-installed (or draft comment text with the prose-writing model, show the exact
-text, targets, and review event, and wait for explicit approval before posting
-via `gh`).
+reviewed `headRefOid`, selected candidate locations, and cross-family
+verification records for blocking issues to `pr-feedback` when installed. When
+posting directly via `gh` without `pr-feedback`, enforce the same cross-family
+verification requirement before proposing `REQUEST_CHANGES`, draft comment text
+with the prose-writing model, show the exact text, targets, and review event,
+and wait for explicit approval.

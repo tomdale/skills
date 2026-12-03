@@ -50,7 +50,7 @@ and the invariant broken.
 
 Never report raw finder output as confirmed. For every provisional `High` and
 `Medium` finding, run an independent fresh-context verifier on a strong coding
-model, preferring a different model family from the finder.
+model from a different model family than the finder.
 
 Instruct each verifier to try to disprove the claim:
 
@@ -64,8 +64,10 @@ Instruct each verifier to try to disprove the claim:
    `falsified` (with the code path that refutes it).
 
 If the harness has no independent fresh-context workers, run finders and
-verification sequentially, label every candidate unverified, and do not claim
-deep-audit sign-off.
+verification sequentially and label every candidate unverified. Whenever a
+verifier from a different model family cannot run, disclose the missing
+cross-family check, label affected candidates unverified, and do not claim
+deep-audit sign-off or submit a `REQUEST_CHANGES` PR review from them.
 
 ## Phase 3: Adjudication
 
@@ -81,8 +83,8 @@ Report:
 
 - pinned SHAs, audited scope, and model families used in each phase;
 - confirmed `High` and `Medium` findings ranked by severity, each with
-  `path:line`, agreement count, reproduction command or static proof, impact,
-  and minimal safe fix;
+  `path:line`, agreement count, finder and verifier model families,
+  reproduction command or static proof, impact, and minimal safe fix;
 - disputed items, unverified `Low` candidates, and blocked checks with their
   exact blockers, plus the count of falsified candidates dropped;
 - proposed disposition for every confirmed `High` and `Medium` finding (local
