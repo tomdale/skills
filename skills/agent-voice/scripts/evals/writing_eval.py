@@ -207,6 +207,99 @@ causes that are not listed here:
     stale revoked passwords for up to 3 seconds.
 """,
     },
+    "queue-sharding-rfc": {
+        "title": "RFC: Shard Background Job Queues by Tenant Tier",
+        "brief": """\
+# Engineering brief: RFC — Shard Background Job Queues by Tenant Tier
+
+Audience: staff infrastructure engineers, SREs, and product engineering leads
+reviewing this RFC before Q4 capacity planning.
+
+Write a Markdown RFC of roughly 850 to 1,150 words saved to `draft.md` in the
+current directory. Cover the problem statement, proposed sharding design,
+alternatives considered and why we rejected them, operational & security
+details, phased migration and rollback plan, testing limits, and open questions
+for reviewers.
+
+Use every concrete fact below accurately and do not invent metrics, benchmarks,
+tests, or migration rules that are not listed here:
+
+- Problem statement:
+  - `services/scheduler/src/enqueue.ts:88-114` pushes every customer's
+    background jobs (exports, billing syncs, search re-indexes) into one shared
+    Redis cluster `jobs-shared-01` under a single list key `jobs:default`.
+  - On 2026-10-03 at 16:40 UTC, one free-tier tenant enqueued 420,000 CSV
+    export jobs in 4 minutes. Queue depth peaked at 438,000, pushing p95 start
+    delay for paid tenants' billing syncs from 1.2s to 19m 40s and breaching
+    the 30-second SLA for 14 enterprise accounts.
+- Proposed design:
+  - Partition job queues into three dedicated Redis clusters keyed by tenant
+    tier: `jobs-enterprise-01` (`jobs:tier:enterprise`), `jobs-pro-01`
+    (`jobs:tier:pro`), and `jobs-free-01` (`jobs:tier:free`).
+  - `services/scheduler/src/tiers.ts` reads each tenant's tier from Postgres
+    table `tenant_queue_tiers` (`tenant_id`, `tier`, `updated_at`), caching
+    lookups in process memory for 60 seconds and defaulting unknown tenants to
+    `free`.
+  - `services/scheduler/src/router.ts` selects the target Redis cluster from the
+    tier lookup and pushes the job payload; if the tier's Redis cluster times
+    out after 1,500ms, `router.ts` returns HTTP 503 instead of silently falling
+    back to `jobs-shared-01`.
+  - `services/scheduler/src/autoscaler.ts` scales separate worker Deployments
+    per tier (`workers-enterprise`, `workers-pro`, `workers-free`) based on
+    each cluster's queue depth: enterprise scales 4–40 pods (target depth 50),
+    pro scales 2–20 pods (target depth 200), and free scales 1–8 pods (target
+    depth 1,000).
+- Alternatives considered:
+  1. Per-tenant fair-queuing in Redis (`ZSET` weighted round-robin on
+     `jobs-shared-01`): avoids provisioning new Redis clusters, but Lua script
+     locking under 400k queued keys held the single Redis event loop for
+     180–260ms per pop in a 2026-10-08 prototype (`bench/fair_queue.lua`),
+     capping throughput at 4,200 jobs/sec (below our 9,500 jobs/sec peak).
+  2. One Redis cluster per enterprise tenant: gives strict hardware isolation
+     for every enterprise account, but adds ~$1,400/month per account across 68
+     enterprise tenants ($95,200/month) and multiplies failover toil for the
+     4-person SRE rotation.
+- Security, observability, and UI notes:
+  - Redis AUTH tokens live in AWS KMS-encrypted secrets mounted into pod memory
+    at boot; `router.ts` and the worker pods never log tokens or write them to
+    disk, and each tier's worker IAM role can decrypt only its own tier's
+    secret.
+  - Admin console UI (`apps/admin-ui/src/queues/TierBadge.tsx`): the `free`
+    tier badge uses a 1px grey border and `#6b7280` text, the `pro` badge uses
+    a 1px blue border and `#1d4ed8` text, and the `enterprise` badge uses a
+    2px dark border, bold label, and a `#111827` fill with white text.
+  - Note: this RFC is still a proposal (nothing is deployed to production yet).
+- Phased migration & rollback:
+  1. Provision `jobs-enterprise-01`, `jobs-pro-01`, and `jobs-free-01` and
+     backfill `tenant_queue_tiers` from `billing.subscriptions`.
+  2. Deploy dual-read workers that drain `jobs-shared-01` alongside the new
+     tier clusters while `enqueue.ts` keeps writing to `jobs-shared-01`.
+  3. Enable `scheduler.tier_routing` first for internal test tenants, then
+     `free`, then `pro`, and finally `enterprise` after SRE lead Nadia signs
+     off on 48 hours of clean queue-delay metrics per tier.
+  4. Decommission `jobs-shared-01` once its depth hits 0 for 7 consecutive days.
+  - Rollback command during phase 3:
+    `scheduler-cli flag set scheduler.tier_routing off` (dual-read workers
+    continue draining any jobs already pushed to tier clusters while new jobs
+    return to `jobs-shared-01`).
+- Testing & verification limits:
+  - Prototype unit tests (`pnpm --filter scheduler test`) ran 63 tests: 61
+    passed and 2 skipped (multi-cluster TLS tests require `REDIS_TLS_CA_PATH`
+    locally).
+  - Untested: cross-AZ Redis primary failover during active dual-read draining
+    (the staging cluster runs single-AZ Redis nodes with no replica failover).
+- Open questions for RFC reviewers:
+  1. When a tenant upgrades from `pro` to `enterprise`, should in-flight queued
+     jobs finish on `jobs-pro-01` or should a migrator copy them to
+     `jobs-enterprise-01`? Recommendation: let existing jobs finish on
+     `jobs-pro-01` (with the 60s tier cache, new jobs route to enterprise
+     within a minute and we avoid duplicate-execution risk).
+  2. Should `free` tier jobs older than 24 hours expire automatically in Redis,
+     or stay queued until workers drain them? Recommendation: expire `free`
+     jobs after 24 hours and send a webhook/email notice so a free-tier burst
+     cannot wedge `jobs-free-01` memory indefinitely.
+""",
+    },
 }
 
 
