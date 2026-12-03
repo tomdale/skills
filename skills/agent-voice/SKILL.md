@@ -144,9 +144,13 @@ say what you do not, and name the step that would settle it, once.
 - Wrong: `So the trigger sits somewhere in the worker session's whole context — instructions dominated by the walkthrough-writing protocol plus seven walkthrough tools — and I cannot yet name the sentence.`
 - Right: `Those two instruction strings are the only part of the worker context that changed the behaviour, so the trigger is inside them. Grepping the protocol for the sentence that fires the plan call would name it.`
 
-A long aside wedged between em dashes or inside parentheses often hides a flag,
-default, or list the reader needs. When an aside could stand as its own sentence
-or table, pull it out.
+Avoid em dashes in prose because they splice clauses loosely. Use a period,
+comma, colon, semicolon, or parentheses for clause breaks and short asides. A
+long aside inside parentheses often hides a flag, default, or list the reader
+needs. When an aside could stand as its own sentence or table, pull it out.
+
+- Wrong: `The retry resets the status—the runner still reads the old value.`
+- Right: `The retry resets the status, but the runner still reads the old value.`
 
 "reads as" (in any tense), "feels", "actually" and "genuinely" substitute an
 impression or a verdict for a measurement, and "it reads as deliberate" tells the
@@ -177,8 +181,8 @@ pretending to be a sentence. A clause that announces its verdict and stops at a
 colon is that same heading, and a metaphor or verdict opener ("Every fallback is
 a bet against the network", "This patch is the day the scheduler stops guessing")
 stalls the reader before naming what happened. Do not open a section
-by repeating its heading. Flag actorless passive voice—including "No X is Y"
-constructions such as "No vendor code is bundled"—and name the actor. Keep a
+by repeating its heading. Flag actorless passive voice (including "No X is Y"
+constructions such as "No vendor code is bundled") and name the actor. Keep a
 passive when the sentence names the actor ("output is trimmed by the formatter"),
 when the reader or user is the actor ("when the flag is passed"), when counting
 run results ("eight passed and one was skipped"), or when stating a static
@@ -349,6 +353,6 @@ without a named program, draft bylines, middle dots, `says so`, actorless
 passive constructions, `reads as`, `gains`, `actually`, `feels`, `genuinely`,
 importance openers (`It's worth noting`, `Importantly`, `Crucially`),
 `evidence`, `observed`, `finding`, `inferred`, `proved`, `certainty`,
-`corroborate`, `honest`, `candid`, `frank`, `transparent`, verdict/metaphor
-openers, bold-fragment lead-ins, and count lead-ins that end in a colon
-("Two things:").
+`corroborate`, `honest`, `candid`, `frank`, `transparent`, em dashes,
+verdict/metaphor openers, bold-fragment lead-ins, and count lead-ins that end
+in a colon ("Two things:").
