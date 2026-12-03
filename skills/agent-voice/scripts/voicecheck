@@ -114,10 +114,10 @@ DEVICES = (
     "and counts of named facts ('Four checks failed:', 'Two jobs timed out:').\n"
     "minimizer: shrinks what it describes with padding words ('just', 'simply', 'merely', 'nothing but', 'and nothing else', 'little more than', 'gets no X at all, only Y'). "
     "Clean exceptions: temporal 'just' ('just merged'), factual 'only' bounds, or 'not at all' answering a binary question.\n"
-    "cadence: uses clipped, aphoristic 'rule-book' prose in a full sentence — singular generic subjects paired with stiff intransitive verbs or parallel singular clause restarts "
-    "('an item shows only while active, and an inactive item keeps its state', 'a row prints blue, and a disabled row prints dim') "
+    "cadence: uses clipped, aphoristic 'rule-book' prose in a full sentence — singular generic subjects ('a/an X ...') paired with stiff intransitive verbs or parallel singular clause restarts "
+    "('an item shows only while active, and an inactive item keeps its state', 'a row prints blue, and a disabled row prints dim', 'a missing file writes nothing, and a locked file throws on open', 'a zero count takes the dim color, so a clean run draws no badge') "
     "instead of how an engineer explains behavior aloud (plural subjects, idiomatic verbs like 'appear' or 'show up', and natural connectors like 'if', 'when', or 'but'). "
-    "Clean exceptions: short table cells, list fragments, CLI instructions, and concise technical facts that sound natural aloud ('a timeout exits non-zero', 'the parser reads UTF-8 from stdin')."
+    "Clean exceptions: noun-phrase fragments with no main verb ('a settings page grouped by feature'), short table cells, list fragments, CLI instructions, and concise single-clause technical facts that sound natural aloud ('a timeout exits non-zero', 'the parser reads UTF-8 from stdin')."
 )
 
 # The run-result count example appears twice on purpose so the decision model
@@ -159,7 +159,7 @@ CRITERIA = {
     "writer": "writer certainty, candor, field-study words (evidence, observed, finding, inferred, proved, certainty, corroborate), performed doubt, impression words (actually, feels, genuinely — not literal user phrasing), importance openers (worth noting, importantly, crucially), or deliberately/on purpose ascribed to visual appearance (not a named owner's engineering decision)",
     "furniture": "section-level layout tours, unrequested draft metadata, unpinned branch/month framing, restated proposal status in a labeled RFC/plan, unquoted prose middle-dot chains (not quoted UI button labels), or empty count lead-ins (Two things:, A few notes:)",
     "minimizer": "minimizing padding (just, simply, merely, nothing but, and nothing else, little more than, gets no X at all)",
-    "cadence": "clipped singular rule-book prose in a full sentence: generic singular subjects ('a/an X ...') with stiff verbs ('shows only while', 'prints blue') or parallel singular clause restarts where spoken prose uses plurals and 'when'/'if'/'but' (not terse table cells, list fragments, or plain one-clause facts)",
+    "cadence": "clipped singular rule-book prose in a full sentence: generic singular subjects ('a/an X ...') with stiff verbs ('shows only while', 'prints blue') or parallel singular clauses restarting with 'a/an Y ...' across 'and'/'while'/'so'/';' where spoken prose uses plurals (not noun-phrase fragments without a main verb, terse table cells, or single-clause technical facts)",
     "none": "none of these; the sentence states a fact, instruction, constraint, contrast, or static attribute plainly, even when it uses one of the example words in a clean exception",
 }
 

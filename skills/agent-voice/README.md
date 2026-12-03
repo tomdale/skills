@@ -167,8 +167,8 @@ The public JSONL datasets under [`scripts/evals/`](scripts/evals/README.md) test
 | Suite | Size | Scope | Score at `0.60` |
 | --- | ---: | --- | --- |
 | `fixtures.jsonl` (`voicecheck --selftest`) | 114 | All 9 categories, hard negatives, headings, table cells | `55/55` recall, `0/59` clean false positives |
-| `corpus.jsonl` (`scripts/evals/run.py`) | 745 | 12 personal, 7 major OSS, and 8 community BB/Pi repos (READMEs, PRs, issues), max 8 rows/file | `0.77` F1 (`0.75` prec, `0.78` rec, `0.92` acc) |
-| `heldout.jsonl` (`scripts/evals/run.py --heldout`) | 126 | Frozen, repo/file-disjoint split (8 major OSS + 8 community BB/Pi repos: READMEs, PRs, issues) | `0.74` F1 (`0.74` prec, `0.74` rec, `0.86` acc) |
+| `corpus.jsonl` (`scripts/evals/run.py`) | 745 | 12 personal, 7 major OSS, and 8 community BB/Pi repos (READMEs, PRs, issues), max 8 rows/file | `0.78` F1 (`0.79` prec, `0.77` rec, `0.93` acc) |
+| `heldout.jsonl` (`scripts/evals/run.py --heldout`) | 126 | Frozen, repo/file-disjoint split (8 major OSS + 8 community BB/Pi repos: READMEs, PRs, issues) | `0.84` F1 (`0.93` prec, `0.77` rec, `0.92` acc) |
 
 ```sh
 scripts/voicecheck --selftest
