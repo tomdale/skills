@@ -1,0 +1,654 @@
+#!/usr/bin/env python3
+"""End-to-end writing evaluation for the agent-voice skill.
+
+Runs two isolated Pi agent sessions:
+
+1. A writer agent (default: Sonnet 5.5) loaded only with this checkout's
+   `agent-voice` skill writes a non-trivial technical document from a messy
+   engineering brief into a clean temporary directory and checks it with
+   `voicecheck`.
+2. A grader agent (default: Gemini 4 Neon with high thinking) reads `SKILL.md`,
+   the source brief, and the finished draft, and grades how faithfully the
+   prose adheres to the spirit of `agent-voice` (not merely mechanical keyword
+   avoidance).
+
+The harness also runs `voicecheck --json` independently on the finished draft
+and writes `brief.md`, `draft.md`, `grade.json`, `voicecheck.json`, and
+`report.json` into the output directory for inspection.
+
+    ./writing_eval.py
+    ./writing_eval.py --out-dir /tmp/agent-voice-e2e
+    ./writing_eval.py --min-words 600 --pass-score 8
+    ./writing_eval.py --json
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+SKILL_DIR = os.path.dirname(os.path.dirname(HERE))
+SKILL_MD = os.path.join(SKILL_DIR, "SKILL.md")
+VOICECHECK = os.path.join(SKILL_DIR, "scripts", "voicecheck")
+
+DEFAULT_WRITER_MODEL = "vercel-ai-gateway/anthropic/claude-sonnet-5.5"
+DEFAULT_WRITER_THINKING = "medium"
+DEFAULT_GRADER_MODEL = "vercel-ai-gateway/google/gemini-4-neon"
+DEFAULT_GRADER_THINKING = "high"
+DEFAULT_MIN_WORDS = 500
+DEFAULT_PASS_SCORE = 7
+DEFAULT_TIMEOUT = 300
+
+DIMENSIONS = (
+    "voice_and_naturalness",
+    "concrete_subjects_and_actors",
+    "writer_invisibility",
+    "structure_and_signal",
+    "substance_fidelity",
+)
+
+SCENARIOS = {
+    "webhook-dispatcher": {
+        "title": "Webhook Dispatcher v2 Design & Rollout Guide",
+        "brief": """\
+# Engineering brief: Webhook Dispatcher v2
+
+Audience: backend engineers and on-call operators preparing to roll out v2 of the
+webhook delivery worker (`services/webhooks/`) next sprint.
+
+Write a Markdown design document and operator rollout guide of roughly 750 to
+1,050 words saved to `draft.md` in the current directory. Cover the architecture
+change, failure and retry behavior, operator commands and UI status states,
+known bugs and testing limits, rollout plan, and open decisions.
+
+Use every concrete fact below accurately and do not invent metrics, tests, or
+benchmarks that are not listed here:
+
+- Current v1 problem: `services/webhooks/src/poller.ts:118-142` runs a single
+  polling loop every 5 seconds with an in-memory `Set` of in-flight delivery
+  IDs. When the pod restarts, in-flight deliveries disappear from memory and the
+  next poll re-sends them; during the 2026-08-19 deploy this caused 412 duplicate
+  `invoice.paid` webhooks across 19 customer endpoints.
+- Also in v1: slow customer endpoints (>8s response) block the entire batch of
+  50 rows in `poller.ts:131`, so one stalled endpoint delays webhooks for every
+  other tenant in the same shard.
+- New v2 architecture:
+  - `services/webhooks/src/lease.ts` claims rows from Postgres table
+    `webhook_deliveries` using `FOR UPDATE SKIP LOCKED` with a 45-second lease
+    (`lease_expires_at`).
+  - `services/webhooks/src/worker.ts` runs up to 16 concurrent HTTP POSTs per
+    pod with a hard 10-second socket timeout and a 3-second connect timeout.
+  - Per-tenant concurrency cap: at most 4 simultaneous in-flight deliveries per
+    `customer_id` (`services/webhooks/src/limiter.ts`), so one slow endpoint
+    cannot starve other tenants.
+  - Signing secrets (`whsec_*`) live in Vault and are fetched at startup into
+    process memory by `services/webhooks/src/secrets.ts`; the worker sends only
+    the signed JSON payload and `X-Webhook-Signature` header to the customer
+    URL and never writes secrets to disk or logs.
+- Retry & dead-letter behavior:
+  - Exponential backoff: 15s, 60s, 5m, 30m, 2h, 6h (6 attempts total).
+  - HTTP 429 with a `Retry-After` header caps wait at 15 minutes; HTTP 410 stops
+    retries immediately and marks the subscription `disabled`.
+  - After 6 failed attempts, `worker.ts` sets `status = 'dead_letter'` and
+    inserts one row in `webhook_dead_letters`.
+- Status labels in the operator dashboard (`apps/ops-ui/src/webhooks/Table.tsx`):
+  - `queued`: scheduled for first attempt or backoff wait.
+  - `delivering`: active lease held by a worker pod.
+  - `delivered`: HTTP 2xx recorded with response status and duration in ms.
+  - `dead_letter`: exhausted all 6 retries; operator can click "Replay" or run
+    `webhooks-cli replay --id <delivery_id>`.
+  - Note on UI styling: the dead-letter banner uses a 1px hairline border and
+    muted grey text (`#6b7280`) while the alert card for a disabled
+    subscription uses a 2px red border, bold title, and an "Re-enable" button.
+- Known bug found in staging:
+  - `services/webhooks/src/worker.ts:204-219` checks `res.status >= 500` before
+    checking `AbortError`, so a 10-second timeout throws out of the handler
+    without incrementing `attempt_count` when the customer endpoint stalls
+    after sending headers. Fix is in PR #482 (not yet merged); workaround in
+    staging is restarting the worker pod if `delivering` leases exceed 100.
+- Testing & verification limits:
+  - Unit tests (`pnpm --filter webhooks test`) ran 84 tests: 82 passed, 2
+    skipped (Vault integration tests skipped locally without `VAULT_ADDR`).
+  - Staging load test ran 10,000 synthetic deliveries against mock HTTP
+    endpoints: p50 latency 42ms, p99 latency 310ms, 0 duplicate deliveries
+    across 3 forced pod kills.
+  - Untested: IPv6-only customer endpoints and mutual-TLS custom CA bundles
+    (the staging cluster has IPv4 egress only and no mTLS mock server).
+- Rollout plan:
+  - Release lead Maya approves promoting the `webhooks-v2` feature flag from
+    staging to 5% of production traffic after PR #482 merges and staging runs
+    24 hours without dead-letter spikes.
+  - Rollback command: `webhooks-cli flag set webhooks-v2 0 && kubectl rollout undo deploy/webhooks-worker`.
+- Open decisions for reviewers before production launch:
+  1. Should `dead_letter` rows expire after 30 days or 90 days in Postgres?
+     Recommendation: 30 days (keeps the table under 5 GB at current volume).
+  2. Should customers receive an email alert on the first `dead_letter` event
+     or only after 5 dead-lettered deliveries within an hour? Recommendation:
+     5 within an hour to avoid paging customers during brief endpoint deploys.
+""",
+    }
+}
+
+
+def build_writer_prompt(brief_path: str, draft_path: str) -> str:
+    return (
+        f"Read the `agent-voice` skill instructions in `{SKILL_MD}` first, then read the "
+        f"engineering brief in `{brief_path}`.\n\n"
+        f"Write the requested document to `{draft_path}` following the `agent-voice` skill "
+        "in full—both its prose standard and its pre-send verification workflow (run "
+        f"`{VOICECHECK} {draft_path}` after drafting, judge every flagged line against the "
+        "standard, revise where warranted, and do a manual read-through for document-level "
+        "rhythm, repeated sentence shapes, and natural spoken flow).\n\n"
+        f"When `{draft_path}` is finished, reply briefly with the file path and word count."
+    )
+
+
+def build_grader_prompt(brief_path: str, draft_path: str) -> str:
+    return (
+        "You are an exacting technical editor grading whether a finished document adheres "
+        "to the SPIRIT of the `agent-voice` writing standard—not merely whether it dodged "
+        "a keyword blocklist.\n\n"
+        f"1. Read `{SKILL_MD}` in full.\n"
+        f"2. Read the source engineering brief in `{brief_path}` in full.\n"
+        f"3. Read the finished draft in `{draft_path}` in full.\n\n"
+        "Evaluate the draft honestly and critically. Specifically watch for TWO failure modes:\n"
+        "- Classic LLM prose smells: hidden actors/passives, data-in-motion without a named "
+        "program, `stays`/`remains`/`retains`/`owns`/`carries`/`gated on`/`gains`/`reads as`/"
+        "`leverages`, field-study writer framing (`observed`, `evidence`, `finding`, candor "
+        "grading, importance openers, ascribed design intent), layout tours, empty count "
+        "lead-ins, decorative em dashes, minimizers, or invented claims.\n"
+        "- Checklist over-correction (anti-gaming): prose that dodges flagged words only by "
+        "turning stiff, choppy, robotic, or clipped into singular rule-book axioms "
+        "(`A failed delivery prints...`, `A button ... must not be...`, formal `has no X of "
+        "its own`), uniform sentence lengths, or repetitive paragraph templates instead of "
+        "sounding like the engineer who did the work explaining it aloud to a teammate.\n\n"
+        "Respond with ONLY a single valid JSON object matching this exact schema (no markdown "
+        "commentary outside the JSON):\n"
+        "{\n"
+        '  "overall_score": <integer 1-10 for overall adherence to the spirit of agent-voice>,\n'
+        '  "verdict": <"pass" if overall_score >= 7 and the draft genuinely reads like clear human engineering prose, else "fail">,\n'
+        '  "dimensions": {\n'
+        '    "voice_and_naturalness": <integer 1-5>,\n'
+        '    "concrete_subjects_and_actors": <integer 1-5>,\n'
+        '    "writer_invisibility": <integer 1-5>,\n'
+        '    "structure_and_signal": <integer 1-5>,\n'
+        '    "substance_fidelity": <integer 1-5>\n'
+        "  },\n"
+        '  "summary": "<2-3 plain sentences summarizing your judgment>",\n'
+        '  "anti_gaming_assessment": "<1-2 sentences on whether the prose feels genuinely natural vs. mechanically dodging rules>",\n'
+        '  "strengths": [\n'
+        '    {"quote": "<verbatim excerpt from draft.md>", "reason": "<why this nails the spirit>"}\n'
+        "  ],\n"
+        '  "issues": [\n'
+        '    {\n'
+        '      "quote": "<verbatim excerpt from draft.md>",\n'
+        '      "issue": "<short label>",\n'
+        '      "why_it_breaks_spirit": "<concrete explanation>",\n'
+        '      "suggested_rewrite": "<how an engineer would write it>"\n'
+        "    }\n"
+        "  ]\n"
+        "}\n"
+    )
+
+
+def build_pi_command(
+    *,
+    model: str,
+    tools: str,
+    skill_dir: str | None = None,
+    thinking: str | None = None,
+) -> list[str]:
+    """Construct an isolated `pi -p --mode json` command (prompt is passed on stdin)."""
+    cmd = [
+        "pi",
+        "-p",
+        "--mode",
+        "json",
+        "--no-session",
+        "--no-extensions",
+        "--no-mcp",
+        "--no-skills",
+        "--no-prompt-templates",
+        "--no-themes",
+        "--no-context-files",
+        "--model",
+        model,
+        "--tools",
+        tools,
+    ]
+    if thinking:
+        cmd.extend(["--thinking", thinking])
+    if skill_dir:
+        cmd.extend(["--skill", skill_dir])
+    return cmd
+
+
+def parse_pi_json_stream(stdout: str) -> dict:
+    """Extract final assistant text, tool calls, turns, and cost from `pi --mode json` output."""
+    messages = []
+    for line in stdout.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if event.get("type") == "agent_end" and isinstance(event.get("messages"), list):
+            messages = event["messages"]
+        elif event.get("type") == "turn_end" and isinstance(event.get("message"), dict):
+            messages.append(event["message"])
+
+    # Prefer the final agent_end snapshot when present; deduplicate by id/index otherwise.
+    seen_assistant = []
+    tool_calls = []
+    total_cost = 0.0
+    total_input = 0
+    total_output = 0
+    final_text = ""
+    thinking_level = None
+    model_used = None
+
+    for msg in messages:
+        if msg.get("role") != "assistant":
+            continue
+        seen_assistant.append(msg)
+        usage = msg.get("usage") or {}
+        total_input += int(usage.get("input") or 0)
+        total_output += int(usage.get("output") or 0)
+        cost_obj = usage.get("cost") or {}
+        total_cost += float(cost_obj.get("total") or 0.0)
+        if msg.get("thinkingLevel"):
+            thinking_level = msg["thinkingLevel"]
+        if msg.get("model"):
+            model_used = msg["model"]
+        text_parts = []
+        for part in msg.get("content") or []:
+            if not isinstance(part, dict):
+                continue
+            ptype = part.get("type")
+            if ptype == "text" and isinstance(part.get("text"), str):
+                text_parts.append(part["text"])
+            elif ptype in ("toolCall", "tool_use"):
+                tool_calls.append({
+                    "name": part.get("name"),
+                    "arguments": part.get("arguments") or part.get("input") or {},
+                })
+        if text_parts:
+            final_text = "\n".join(text_parts).strip()
+
+    voicecheck_runs = 0
+    skill_reads = 0
+    for call in tool_calls:
+        name = (call.get("name") or "").lower()
+        args = call.get("arguments") or {}
+        if name == "bash":
+            command = str(args.get("command") or "")
+            if "voicecheck" in command:
+                voicecheck_runs += 1
+        elif name == "read":
+            path = str(args.get("path") or "")
+            if os.path.basename(path) == "SKILL.md":
+                skill_reads += 1
+
+    return {
+        "finalText": final_text,
+        "turns": len(seen_assistant),
+        "toolCalls": len(tool_calls),
+        "skillReads": skill_reads,
+        "voicecheckRuns": voicecheck_runs,
+        "inputTokens": total_input,
+        "outputTokens": total_output,
+        "costUsd": round(total_cost, 6),
+        "model": model_used,
+        "thinkingLevel": thinking_level,
+    }
+
+
+def extract_json_object(text: str) -> dict:
+    """Parse a JSON object from raw model output, stripping optional code fences."""
+    stripped = text.strip()
+    fence = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", stripped, re.DOTALL)
+    if fence:
+        stripped = fence.group(1).strip()
+    else:
+        start = stripped.find("{")
+        end = stripped.rfind("}")
+        if start != -1 and end > start:
+            stripped = stripped[start : end + 1]
+    data = json.loads(stripped)
+    if not isinstance(data, dict):
+        raise ValueError("grader output must be a JSON object")
+    return data
+
+
+def validate_grade(grade: dict) -> dict:
+    """Validate required fields and score bounds on the grader JSON object."""
+    score = grade.get("overall_score")
+    if isinstance(score, bool) or not isinstance(score, int) or not 1 <= score <= 10:
+        raise ValueError(f"overall_score must be an integer 1..10, got {score!r}")
+    verdict = grade.get("verdict")
+    if verdict not in ("pass", "fail"):
+        raise ValueError(f"verdict must be 'pass' or 'fail', got {verdict!r}")
+    dims = grade.get("dimensions")
+    if not isinstance(dims, dict):
+        raise ValueError("dimensions must be an object")
+    for dim in DIMENSIONS:
+        val = dims.get(dim)
+        if isinstance(val, bool) or not isinstance(val, int) or not 1 <= val <= 5:
+            raise ValueError(f"dimensions.{dim} must be an integer 1..5, got {val!r}")
+    for field in ("summary", "anti_gaming_assessment"):
+        if not isinstance(grade.get(field), str) or not grade[field].strip():
+            raise ValueError(f"{field} must be a non-empty string")
+    for field in ("strengths", "issues"):
+        if not isinstance(grade.get(field), list):
+            raise ValueError(f"{field} must be a list")
+    return grade
+
+
+def count_words(text: str) -> int:
+    return len(re.findall(r"\b\w+(?:[-']\w+)*\b", text))
+
+
+def run_pi_agent(cmd: list[str], *, prompt: str, cwd: str, timeout: int) -> tuple[dict, int, str]:
+    started = time.monotonic()
+    proc = subprocess.run(
+        cmd,
+        cwd=cwd,
+        input=prompt,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        timeout=timeout,
+    )
+    elapsed_ms = int((time.monotonic() - started) * 1000)
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"pi exited with code {proc.returncode}: {(proc.stderr or proc.stdout).strip()[:400]}"
+        )
+    parsed = parse_pi_json_stream(proc.stdout)
+    parsed["elapsedMs"] = elapsed_ms
+    return parsed, proc.returncode, proc.stderr
+
+
+def run_voicecheck_json(draft_path: str, timeout: int = 90) -> dict:
+    proc = subprocess.run(
+        [VOICECHECK, "--json", draft_path],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        timeout=timeout,
+    )
+    if proc.returncode not in (0, 1):
+        raise RuntimeError(
+            f"voicecheck failed with exit {proc.returncode}: {(proc.stderr or proc.stdout).strip()[:300]}"
+        )
+    return json.loads(proc.stdout)
+
+
+def format_report(report: dict) -> str:
+    grade = report["grade"]
+    dims = grade["dimensions"]
+    writer = report["writer"]
+    grader = report["grader"]
+    vc = report["voicecheck"]
+    status = "PASS" if report["passed"] else "FAIL"
+    lines = [
+        f"{status}  overall={grade['overall_score']}/10 (verdict={grade['verdict']}, pass>={report['passScore']})",
+        f"draft: {report['paths']['draft']} ({report['wordCount']} words, min {report['minWords']})",
+        (
+            f"writer: {writer.get('model') or report['writerModel']}  "
+            f"turns={writer['turns']}  skill_reads={writer['skillReads']}  "
+            f"voicecheck_runs={writer['voicecheckRuns']}  "
+            f"{writer['elapsedMs']}ms  ${writer['costUsd']:.4f}"
+        ),
+        (
+            f"grader: {grader.get('model') or report['graderModel']} "
+            f"(thinking={grader.get('thinkingLevel') or report['graderThinking']})  "
+            f"{grader['elapsedMs']}ms  ${grader['costUsd']:.4f}"
+        ),
+        (
+            f"voicecheck: {len(vc.get('items') or [])} flagged / "
+            f"{vc.get('checked', 0)} sentences"
+        ),
+        "",
+        "Dimensions (1-5):",
+    ]
+    for dim in DIMENSIONS:
+        lines.append(f"  {dim:30} {dims[dim]}/5")
+    lines.extend([
+        "",
+        f"Summary: {grade['summary']}",
+        f"Anti-gaming: {grade['anti_gaming_assessment']}",
+    ])
+    if grade["strengths"]:
+        lines.append("")
+        lines.append("Strengths:")
+        for item in grade["strengths"][:5]:
+            if isinstance(item, dict):
+                lines.append(f"  - \"{item.get('quote', '')}\" — {item.get('reason', '')}")
+            else:
+                lines.append(f"  - {item}")
+    if grade["issues"]:
+        lines.append("")
+        lines.append(f"Issues ({len(grade['issues'])}):")
+        for item in grade["issues"]:
+            if isinstance(item, dict):
+                lines.append(f"  - [{item.get('issue', 'issue')}] \"{item.get('quote', '')}\"")
+                if item.get("why_it_breaks_spirit"):
+                    lines.append(f"    why: {item['why_it_breaks_spirit']}")
+                if item.get("suggested_rewrite"):
+                    lines.append(f"    rewrite: {item['suggested_rewrite']}")
+            else:
+                lines.append(f"  - {item}")
+    lines.extend(["", f"Artifacts: {report['paths']['outDir']}"])
+    return "\n".join(lines)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="writing_eval.py",
+        description="End-to-end writing evaluation: draft with agent-voice, then grade adherence to its spirit.",
+    )
+    parser.add_argument(
+        "--scenario",
+        choices=sorted(SCENARIOS),
+        default="webhook-dispatcher",
+        help="Built-in writing brief scenario (default: webhook-dispatcher).",
+    )
+    parser.add_argument(
+        "--brief-file",
+        metavar="PATH",
+        help="Custom Markdown brief file instead of a built-in scenario.",
+    )
+    parser.add_argument(
+        "--writer-model",
+        default=DEFAULT_WRITER_MODEL,
+        help=f"Pi model ID for the writer agent (default: {DEFAULT_WRITER_MODEL}).",
+    )
+    parser.add_argument(
+        "--writer-thinking",
+        default=DEFAULT_WRITER_THINKING,
+        help=f"Thinking level for the writer agent (default: {DEFAULT_WRITER_THINKING}).",
+    )
+    parser.add_argument(
+        "--grader-model",
+        default=DEFAULT_GRADER_MODEL,
+        help=f"Pi model ID for the grader agent (default: {DEFAULT_GRADER_MODEL}).",
+    )
+    parser.add_argument(
+        "--grader-thinking",
+        default=DEFAULT_GRADER_THINKING,
+        help=f"Thinking level for the grader agent (default: {DEFAULT_GRADER_THINKING}).",
+    )
+    parser.add_argument(
+        "--min-words",
+        type=int,
+        default=DEFAULT_MIN_WORDS,
+        help=f"Minimum word count required for a non-trivial draft (default: {DEFAULT_MIN_WORDS}).",
+    )
+    parser.add_argument(
+        "--pass-score",
+        type=int,
+        default=DEFAULT_PASS_SCORE,
+        help=f"Minimum overall spirit score (1-10) required to pass (default: {DEFAULT_PASS_SCORE}).",
+    )
+    parser.add_argument(
+        "--timeout",
+        type=int,
+        default=DEFAULT_TIMEOUT,
+        help=f"Per-agent subprocess timeout in seconds (default: {DEFAULT_TIMEOUT}).",
+    )
+    parser.add_argument(
+        "--out-dir",
+        metavar="DIR",
+        help="Directory to store brief.md, draft.md, grade.json, voicecheck.json, and report.json.",
+    )
+    parser.add_argument("--json", action="store_true", help="Print full machine-readable JSON report.")
+    return parser
+
+
+def main(argv: list[str]) -> int:
+    parser = build_parser()
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit as exc:
+        return int(exc.code) if isinstance(exc.code, int) else 2
+
+    if not shutil.which("pi"):
+        print("writing_eval.py: requires `pi` on PATH", file=sys.stderr)
+        return 2
+    if not os.environ.get("AI_GATEWAY_API_KEY", "").strip():
+        print("writing_eval.py: requires AI_GATEWAY_API_KEY", file=sys.stderr)
+        return 2
+
+    if args.brief_file:
+        try:
+            with open(args.brief_file, encoding="utf-8") as f:
+                brief_text = f.read()
+        except OSError as error:
+            print(f"writing_eval.py: cannot read brief ({error})", file=sys.stderr)
+            return 2
+        scenario_name = os.path.basename(args.brief_file)
+    else:
+        brief_text = SCENARIOS[args.scenario]["brief"]
+        scenario_name = args.scenario
+
+    out_dir = (
+        os.path.abspath(args.out_dir)
+        if args.out_dir
+        else tempfile.mkdtemp(prefix="agent-voice-writing-eval-")
+    )
+    os.makedirs(out_dir, exist_ok=True)
+    brief_path = os.path.join(out_dir, "brief.md")
+    draft_path = os.path.join(out_dir, "draft.md")
+    grade_path = os.path.join(out_dir, "grade.json")
+    vc_path = os.path.join(out_dir, "voicecheck.json")
+    report_path = os.path.join(out_dir, "report.json")
+
+    with open(brief_path, "w", encoding="utf-8") as f:
+        f.write(brief_text)
+
+    writer_cmd = build_pi_command(
+        model=args.writer_model,
+        tools="read,write,edit,bash",
+        skill_dir=SKILL_DIR,
+        thinking=args.writer_thinking,
+    )
+    try:
+        writer_meta, _, _ = run_pi_agent(
+            writer_cmd,
+            prompt=build_writer_prompt(brief_path, draft_path),
+            cwd=out_dir,
+            timeout=args.timeout,
+        )
+    except (RuntimeError, subprocess.TimeoutExpired, OSError) as error:
+        print(f"writing_eval.py: writer failed ({error})", file=sys.stderr)
+        return 2
+
+    if not os.path.exists(draft_path):
+        print(f"writing_eval.py: writer did not create {draft_path}", file=sys.stderr)
+        return 1
+    with open(draft_path, encoding="utf-8") as f:
+        draft_text = f.read()
+    word_count = count_words(draft_text)
+
+    try:
+        vc_report = run_voicecheck_json(draft_path)
+    except (RuntimeError, subprocess.TimeoutExpired, ValueError, OSError) as error:
+        print(f"writing_eval.py: voicecheck failed ({error})", file=sys.stderr)
+        return 2
+    with open(vc_path, "w", encoding="utf-8") as f:
+        json.dump(vc_report, f, indent=2)
+
+    grader_cmd = build_pi_command(
+        model=args.grader_model,
+        tools="read",
+        thinking=args.grader_thinking,
+    )
+    try:
+        grader_meta, _, _ = run_pi_agent(
+            grader_cmd,
+            prompt=build_grader_prompt(brief_path, draft_path),
+            cwd=out_dir,
+            timeout=args.timeout,
+        )
+        grade = validate_grade(extract_json_object(grader_meta["finalText"]))
+    except (RuntimeError, subprocess.TimeoutExpired, ValueError, OSError) as error:
+        print(f"writing_eval.py: grader failed ({error})", file=sys.stderr)
+        return 2
+    with open(grade_path, "w", encoding="utf-8") as f:
+        json.dump(grade, f, indent=2)
+
+    passed = (
+        word_count >= args.min_words
+        and grade["verdict"] == "pass"
+        and grade["overall_score"] >= args.pass_score
+    )
+    report = {
+        "passed": passed,
+        "scenario": scenario_name,
+        "wordCount": word_count,
+        "minWords": args.min_words,
+        "passScore": args.pass_score,
+        "writerModel": args.writer_model,
+        "graderModel": args.grader_model,
+        "graderThinking": args.grader_thinking,
+        "writer": {k: v for k, v in writer_meta.items() if k != "finalText"},
+        "grader": {k: v for k, v in grader_meta.items() if k != "finalText"},
+        "voicecheck": {
+            "ok": vc_report.get("ok"),
+            "checked": vc_report.get("checked"),
+            "scored": vc_report.get("scored"),
+            "items": vc_report.get("items", []),
+        },
+        "grade": grade,
+        "paths": {
+            "outDir": out_dir,
+            "brief": brief_path,
+            "draft": draft_path,
+            "grade": grade_path,
+            "voicecheck": vc_path,
+            "report": report_path,
+        },
+    }
+    with open(report_path, "w", encoding="utf-8") as f:
+        json.dump(report, f, indent=2)
+
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        print(format_report(report))
+    return 0 if passed else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

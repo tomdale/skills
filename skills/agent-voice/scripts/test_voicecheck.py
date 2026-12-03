@@ -433,6 +433,171 @@ class EvaluatorTests(unittest.TestCase):
             self.assertEqual(self.evaluator.main(["--corpus", f.name]), 2)
 
 
+class WritingEvalTests(unittest.TestCase):
+    def setUp(self):
+        path = os.path.join(os.path.dirname(__file__), "evals", "writing_eval.py")
+        self.writing_eval = importlib.machinery.SourceFileLoader("voicecheck_writing_eval", path).load_module()
+
+    def test_build_pi_command_isolates_session_and_loads_target_skill(self):
+        cmd = self.writing_eval.build_pi_command(
+            model="vercel-ai-gateway/google/gemini-4-neon",
+            tools="read",
+            skill_dir="/tmp/agent-voice",
+            thinking="high",
+        )
+        for flag in (
+            "--no-session",
+            "--no-extensions",
+            "--no-mcp",
+            "--no-skills",
+            "--no-prompt-templates",
+            "--no-themes",
+            "--no-context-files",
+        ):
+            self.assertIn(flag, cmd)
+        self.assertIn("--thinking", cmd)
+        self.assertEqual(cmd[cmd.index("--thinking") + 1], "high")
+        self.assertEqual(cmd[cmd.index("--skill") + 1], "/tmp/agent-voice")
+
+    def test_parse_pi_json_stream_tracks_skill_reads_voicecheck_and_cost(self):
+        events = [
+            {"type": "turn_start"},
+            {
+                "type": "agent_end",
+                "messages": [
+                    {
+                        "role": "assistant",
+                        "model": "anthropic/claude-sonnet-5.5",
+                        "thinkingLevel": "medium",
+                        "usage": {"input": 100, "output": 50, "cost": {"total": 0.0123}},
+                        "content": [
+                            {"type": "toolCall", "name": "read", "arguments": {"path": "/repo/skills/agent-voice/SKILL.md"}},
+                            {"type": "toolCall", "name": "bash", "arguments": {"command": "/repo/skills/agent-voice/scripts/voicecheck draft.md"}},
+                            {"type": "text", "text": "Wrote draft.md (820 words)."},
+                        ],
+                    }
+                ],
+            },
+        ]
+        parsed = self.writing_eval.parse_pi_json_stream("\n".join(json.dumps(e) for e in events))
+        self.assertEqual(parsed["finalText"], "Wrote draft.md (820 words).")
+        self.assertEqual(parsed["turns"], 1)
+        self.assertEqual(parsed["toolCalls"], 2)
+        self.assertEqual(parsed["skillReads"], 1)
+        self.assertEqual(parsed["voicecheckRuns"], 1)
+        self.assertEqual(parsed["costUsd"], 0.0123)
+        self.assertEqual(parsed["model"], "anthropic/claude-sonnet-5.5")
+        self.assertEqual(parsed["thinkingLevel"], "medium")
+
+    def test_extract_and_validate_grade_handles_fenced_json_and_rejects_bad_scores(self):
+        raw = 'Here is the grade:\n```json\n' + json.dumps({
+            "overall_score": 8,
+            "verdict": "pass",
+            "dimensions": {
+                "voice_and_naturalness": 4,
+                "concrete_subjects_and_actors": 5,
+                "writer_invisibility": 4,
+                "structure_and_signal": 4,
+                "substance_fidelity": 5,
+            },
+            "summary": "Clear engineering prose with concrete actors.",
+            "anti_gaming_assessment": "Reads naturally without clipped rule-book tone.",
+            "strengths": [{"quote": "The worker claims rows.", "reason": "Names the actor."}],
+            "issues": [],
+        }) + "\n```"
+        grade = self.writing_eval.validate_grade(self.writing_eval.extract_json_object(raw))
+        self.assertEqual(grade["overall_score"], 8)
+        self.assertEqual(grade["verdict"], "pass")
+
+        bad = dict(grade, overall_score=11)
+        with self.assertRaises(ValueError):
+            self.writing_eval.validate_grade(bad)
+
+    def test_main_runs_writer_voicecheck_and_grader_and_enforces_pass_threshold(self):
+        grade_payload = {
+            "overall_score": 8,
+            "verdict": "pass",
+            "dimensions": {
+                "voice_and_naturalness": 4,
+                "concrete_subjects_and_actors": 4,
+                "writer_invisibility": 5,
+                "structure_and_signal": 4,
+                "substance_fidelity": 5,
+            },
+            "summary": "Natural prose that names every actor and limit.",
+            "anti_gaming_assessment": "Sounds like an engineer speaking directly.",
+            "strengths": [{"quote": "The worker claims rows.", "reason": "Direct subject."}],
+            "issues": [],
+        }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            draft_path = os.path.join(tmp, "draft.md")
+
+            def fake_run_pi(cmd, *, prompt, cwd, timeout):
+                self.assertTrue(prompt)
+                if "--skill" in cmd:
+                    with open(draft_path, "w", encoding="utf-8") as f:
+                        f.write(" ".join(["word"] * 600) + "\n")
+                    return {
+                        "finalText": "done",
+                        "turns": 3,
+                        "toolCalls": 4,
+                        "skillReads": 1,
+                        "voicecheckRuns": 1,
+                        "inputTokens": 500,
+                        "outputTokens": 300,
+                        "costUsd": 0.02,
+                        "model": "anthropic/claude-sonnet-5.5",
+                        "thinkingLevel": None,
+                        "elapsedMs": 1200,
+                    }, 0, ""
+                return {
+                    "finalText": json.dumps(grade_payload),
+                    "turns": 1,
+                    "toolCalls": 3,
+                    "skillReads": 1,
+                    "voicecheckRuns": 0,
+                    "inputTokens": 700,
+                    "outputTokens": 200,
+                    "costUsd": 0.01,
+                    "model": "google/gemini-4-neon",
+                    "thinkingLevel": "high",
+                    "elapsedMs": 900,
+                }, 0, ""
+
+            out = io.StringIO()
+            with mock.patch.dict(os.environ, {"AI_GATEWAY_API_KEY": "test-key"}), \
+                 mock.patch.object(self.writing_eval.shutil, "which", return_value="/usr/local/bin/pi"), \
+                 mock.patch.object(self.writing_eval, "run_pi_agent", side_effect=fake_run_pi), \
+                 mock.patch.object(
+                     self.writing_eval,
+                     "run_voicecheck_json",
+                     return_value={"ok": True, "checked": 25, "scored": 25, "items": []},
+                 ), \
+                 contextlib.redirect_stdout(out):
+                code = self.writing_eval.main(["--out-dir", tmp, "--min-words", "500", "--pass-score", "7", "--json"])
+            self.assertEqual(code, 0)
+            report = json.loads(out.getvalue())
+            self.assertTrue(report["passed"])
+            self.assertEqual(report["wordCount"], 600)
+            self.assertEqual(report["grade"]["overall_score"], 8)
+            self.assertTrue(os.path.exists(os.path.join(tmp, "report.json")))
+
+            # Failing threshold returns exit 1
+            out2 = io.StringIO()
+            with mock.patch.dict(os.environ, {"AI_GATEWAY_API_KEY": "test-key"}), \
+                 mock.patch.object(self.writing_eval.shutil, "which", return_value="/usr/local/bin/pi"), \
+                 mock.patch.object(self.writing_eval, "run_pi_agent", side_effect=fake_run_pi), \
+                 mock.patch.object(
+                     self.writing_eval,
+                     "run_voicecheck_json",
+                     return_value={"ok": True, "checked": 25, "scored": 25, "items": []},
+                 ), \
+                 contextlib.redirect_stdout(out2):
+                code2 = self.writing_eval.main(["--out-dir", tmp, "--pass-score", "9", "--json"])
+            self.assertEqual(code2, 1)
+
+
 class GatewayTests(unittest.TestCase):
     def test_request_includes_target_and_context(self):
         response = mock.MagicMock()

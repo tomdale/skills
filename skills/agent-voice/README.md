@@ -174,4 +174,5 @@ The public JSONL datasets under [`scripts/evals/`](scripts/evals/README.md) test
 scripts/voicecheck --selftest
 scripts/evals/run.py
 scripts/evals/run.py --heldout --threshold 0.60
+scripts/evals/writing_eval.py
 ```
