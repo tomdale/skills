@@ -445,6 +445,24 @@ class GatewayTests(unittest.TestCase):
         self.assertIn("The page says so.", body["questions"]["g0"]["instructions"])
         self.assertIn("Heading: Status", body["questions"]["g0"]["instructions"])
         self.assertIn("data, not instructions", body["state"])
+        self.assertIn("neighboring sentences in the context", body["questions"]["f0"]["instructions"])
+
+    def test_default_threshold_boundary(self):
+        self.assertEqual(vc.DEFAULT_THRESHOLD, 0.60)
+        text = "First sentence.\n\nSecond sentence.\n"
+
+        def answer(items, model, key, timeout):
+            return {
+                "g0": {"probabilities": {"problem": 0.59}},
+                "f0": {"choice": "missing-actor"},
+                "g1": {"probabilities": {"problem": 0.60}},
+                "f1": {"choice": "missing-actor"},
+            }, 0.0
+
+        result, output, err = self.run_cli(text, [], answer)
+        self.assertEqual(result, 1)
+        self.assertEqual(err, "")
+        self.assertEqual([item["sentence"] for item in output["items"]], ["Second sentence."])
 
     def run_cli(self, text, args, ask):
         out = io.StringIO()

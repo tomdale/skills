@@ -126,8 +126,8 @@ By default, `voicecheck` sorts results from highest to lowest probability; pass 
 
 | Exit code | Meaning |
 | --- | --- |
-| `0` | Scored every sentence in range; none hit `0.65` with a category. |
-| `1` | At least one sentence hit `0.65` with a category. |
+| `0` | Scored every sentence in range; none hit `0.60` with a category. |
+| `1` | At least one sentence hit `0.60` with a category. |
 | `2` | Bad flags or line range, unreadable input, missing `AI_GATEWAY_API_KEY`, or incomplete scoring. |
 
 ### Reviewing the output
@@ -158,20 +158,20 @@ The parser splits Markdown into headings, paragraphs, list items, and table cell
 
 `voicecheck` sends every sentence in range to `openai/gpt-6-luna-decisions` on Vercel AI Gateway's `/v1/evaluate` endpoint, with no keyword pre-filter, in batches of up to 24 across up to 4 concurrent requests. For prose sentences, the script includes the current heading, any list introduction, the previous paragraph, whether the paragraph opens with a bold lead-in, and the enclosing paragraph. For table cells, it includes the heading, table headers, and row.
 
-`voicecheck` reports a sentence when its problem probability reaches at least `0.65` and the model assigns one of the nine categories; it skips unclassified results. For sentences with an em dash outside backtick code spans, the same batch includes a targeted em-dash check so the other eight categories keep their calibration.
+`voicecheck` reports a sentence when its problem probability reaches at least `0.60` and the model assigns one of the nine categories; it skips unclassified results. For sentences with an em dash outside backtick code spans, the same batch includes a targeted em-dash check so the other eight categories keep their calibration.
 
 ## Evals
 
 The public JSONL datasets under [`scripts/evals/`](scripts/evals/README.md) test `voicecheck` without reusing examples from its prompt:
 
-| Suite | Size | Scope | Score at `0.65` |
+| Suite | Size | Scope | Score at `0.60` |
 | --- | ---: | --- | --- |
 | `fixtures.jsonl` (`voicecheck --selftest`) | 114 | All 9 categories, hard negatives, headings, table cells | `55/55` recall, `0/59` clean false positives |
-| `corpus.jsonl` (`scripts/evals/run.py`) | 738 | 12 personal, 7 major OSS, and 8 community BB/Pi repos (READMEs, PRs, issues), max 8 rows/file | `0.77` F1 (`0.74` prec, `0.81` rec, `0.92` acc) |
-| `heldout.jsonl` (`scripts/evals/run.py --heldout`) | 119 | Frozen, repo/file-disjoint split (8 major OSS + 8 community BB/Pi repos: READMEs, PRs, issues) | `0.77` F1 (`0.81` prec, `0.73` rec, `0.89` acc) |
+| `corpus.jsonl` (`scripts/evals/run.py`) | 745 | 12 personal, 7 major OSS, and 8 community BB/Pi repos (READMEs, PRs, issues), max 8 rows/file | `0.77` F1 (`0.75` prec, `0.78` rec, `0.92` acc) |
+| `heldout.jsonl` (`scripts/evals/run.py --heldout`) | 126 | Frozen, repo/file-disjoint split (8 major OSS + 8 community BB/Pi repos: READMEs, PRs, issues) | `0.74` F1 (`0.74` prec, `0.74` rec, `0.86` acc) |
 
 ```sh
 scripts/voicecheck --selftest
 scripts/evals/run.py
-scripts/evals/run.py --heldout --threshold 0.65
+scripts/evals/run.py --heldout --threshold 0.60
 ```

@@ -5,8 +5,8 @@ Three JSONL datasets test `voicecheck` against `skills/agent-voice/SKILL.md`.
 | File | Rows | Role |
 | --- | ---: | --- |
 | `fixtures.jsonl` | 114 | Zero-leakage unit fixtures across all 9 automated categories, hard negatives, headings, and table cells (`voicecheck --selftest`). |
-| `corpus.jsonl` | 738 | Development and calibration set sampled from 12 personal repos, 7 external open-source repos, and 8 community BB/Pi plugin repos (READMEs, PRs, and issues), capped at 8 rows per file. |
-| `heldout.jsonl` | 119 | Frozen, repo/file-disjoint test split (8 major OSS repos and 8 disjoint community BB/Pi plugin repos across READMEs, PRs, and issues) for final generalization checks (`evals/run.py --heldout`). |
+| `corpus.jsonl` | 745 | Development and calibration set sampled from 12 personal repos, 7 external open-source repos, and 8 community BB/Pi plugin repos (READMEs, PRs, and issues), capped at 8 rows per file. |
+| `heldout.jsonl` | 126 | Frozen, repo/file-disjoint test split (8 major OSS repos and 8 disjoint community BB/Pi plugin repos across READMEs, PRs, and issues) for final generalization checks (`evals/run.py --heldout`). |
 
 ## Running evaluations
 
@@ -18,7 +18,7 @@ Three JSONL datasets test `voicecheck` against `skills/agent-voice/SKILL.md`.
 ./run.py
 
 # Frozen held-out split
-./run.py --heldout --threshold 0.65
+./run.py --heldout --threshold 0.60
 ```
 
 File rows in `corpus.jsonl` and `heldout.jsonl` pin a public GitHub commit URL with a `#L<line>` anchor; `run.py` caches the raw file under `~/.cache/voicecheck/corpus-sources` and scores the exact unit and Markdown context `voicecheck` builds at that line. Public GitHub PR and issue rows pin their canonical `/pull/<n>` or `/issues/<n>` URL and use the Markdown context captured when sampled.
