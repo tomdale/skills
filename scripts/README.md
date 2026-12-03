@@ -7,7 +7,8 @@ skill-specific helpers next to the skill unless they are reused elsewhere.
 
 ## Current Scripts
 
-- `branch-context.sh`: summarize branch/base context, GitHub repo metadata, and
+- `branch-context.sh`: summarize branch/base context, GitHub repo and open PR
+  metadata, verified Vercel preview deployment URLs when available, and
   precomputed `#diff-<sha256>` file anchors before shipping a PR; `--base
   <branch>` sets the base, such as the branch below a stacked layer
 - `commit-context.sh`: summarize repository instructions and changes before

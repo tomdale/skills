@@ -15,6 +15,7 @@ Print the current repository's branch context for ship-pr workflows:
 - working tree summary
 - commits and diff stats relative to base
 - GitHub repo, HEAD SHA, and precomputed #diff-<sha256> anchors for changed files
+- open PR metadata and verified Vercel preview deployment URLs when available
 EOF
 }
 
@@ -154,7 +155,213 @@ echo "base_branch=${base_branch:-unknown}"
 echo "base_ref=${base_ref:-unknown}"
 echo "ahead_of_base=$ahead_count"
 echo "behind_base=$behind_count"
+
+pr_number="none"
+pr_url="none"
+vercel_previews=""
+
+resolve_pr_and_previews() {
+  if [[ "$github_repo" == "none" || "$current_branch" == "DETACHED" || "$current_branch" == "$base_branch" ]]; then
+    return 0
+  fi
+  if ! command -v gh >/dev/null 2>&1 || ! command -v node >/dev/null 2>&1; then
+    return 0
+  fi
+
+  node - "$github_repo" "$current_branch" "${head_sha:-}" <<'NODE' 2>/dev/null || true
+const { execFileSync } = require("node:child_process");
+
+const [repo, branch, headSha] = process.argv.slice(2);
+
+function runJson(cmd, args, timeout = 8000) {
+  try {
+    const out = execFileSync(cmd, args, {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout,
+      maxBuffer: 16 * 1024 * 1024,
+    });
+    return JSON.parse(out);
+  } catch {
+    return null;
+  }
+}
+
+function withHttps(raw) {
+  if (!raw || typeof raw !== "string") return "";
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+}
+
+let prNumber = "none";
+let prUrl = "none";
+const rows = [];
+const seenUrls = new Set();
+
+function addRow(name, rootDir, url, status, source) {
+  const normalized = withHttps(url);
+  if (!normalized || seenUrls.has(normalized)) return;
+  seenUrls.add(normalized);
+  rows.push([
+    String(name || "vercel").replace(/\s+/g, " "),
+    String(rootDir || ".").replace(/\s+/g, " "),
+    normalized,
+    String(status || "unknown").replace(/\s+/g, " "),
+    source,
+  ].join("\t"));
+}
+
+const prs = runJson("gh", [
+  "pr",
+  "list",
+  "--repo",
+  repo,
+  "--head",
+  branch,
+  "--state",
+  "open",
+  "--json",
+  "number,url,comments",
+  "--limit",
+  "1",
+]);
+
+if (Array.isArray(prs) && prs.length > 0) {
+  const pr = prs[0];
+  if (pr && pr.number) prNumber = String(pr.number);
+  if (pr && pr.url) prUrl = String(pr.url);
+  for (const comment of pr?.comments || []) {
+    const login = comment?.author?.login || "";
+    if (login !== "vercel" && login !== "vercel[bot]") continue;
+    const body = comment?.body || "";
+    const match = body.match(/\[vc\]:\s*#[^:]+:([A-Za-z0-9+/=_-]+)/);
+    let parsedFromPayload = false;
+    if (match) {
+      try {
+        const decoded = Buffer.from(match[1], "base64").toString("utf8");
+        const payload = JSON.parse(decoded);
+        for (const project of payload?.projects || []) {
+          if (!project?.previewUrl) continue;
+          addRow(
+            project.name || "vercel",
+            project.rootDirectory || ".",
+            project.previewUrl,
+            project.nextCommitStatus || "unknown",
+            "pr-comment",
+          );
+          parsedFromPayload = true;
+        }
+      } catch {
+        // Fall through to markdown link parsing below.
+      }
+    }
+    if (!parsedFromPayload) {
+      for (const linkMatch of body.matchAll(/\[Preview\]\((https:\/\/[^)\s]+)\)/g)) {
+        addRow("vercel", ".", linkMatch[1], "unknown", "pr-comment");
+      }
+    }
+  }
+}
+
+if (rows.length === 0 && /^[0-9a-f]{40}$/i.test(headSha)) {
+  const statuses = runJson("gh", [
+    "api",
+    `repos/${repo}/commits/${headSha}/statuses`,
+  ]);
+  const targets = [];
+  const seenProjects = new Set();
+  if (Array.isArray(statuses)) {
+    for (const st of statuses) {
+      const ctx = st?.context || "";
+      if (ctx !== "Vercel" && !ctx.startsWith("Vercel – ") && !ctx.startsWith("Vercel - ")) {
+        continue;
+      }
+      const targetUrl = st?.target_url || "";
+      const m = targetUrl.match(/^https:\/\/vercel\.com\/([^/]+)\/([^/]+)\/([^/?#]+)/);
+      if (!m) continue;
+      const [, scope, project, dplSuffix] = m;
+      const key = `${scope}/${project}`;
+      if (seenProjects.has(key)) continue;
+      seenProjects.add(key);
+      targets.push({ scope, project, dplId: dplSuffix.startsWith("dpl_") ? dplSuffix : `dpl_${dplSuffix}`, state: st?.state || "unknown" });
+      if (targets.length >= 5) break;
+    }
+  }
+
+  for (const t of targets) {
+    const inspected = runJson("vercel", ["inspect", t.dplId, "--scope", t.scope, "--json"]);
+    if (inspected && typeof inspected === "object") {
+      const alias = Array.isArray(inspected.aliases) && inspected.aliases.length > 0 ? inspected.aliases[0] : "";
+      const url = alias || inspected.url || "";
+      if (url) {
+        addRow(
+          inspected.name || t.project,
+          ".",
+          url,
+          inspected.readyState || t.state,
+          alias ? "vercel-alias" : "vercel-commit",
+        );
+      }
+    }
+  }
+
+  if (rows.length === 0 && targets.length > 0) {
+    const deployments = runJson("gh", [
+      "api",
+      `repos/${repo}/deployments?sha=${headSha}&per_page=10`,
+    ]);
+    if (Array.isArray(deployments)) {
+      for (const dep of deployments) {
+        if (dep?.environment !== "Preview" || !dep?.id) continue;
+        const depStatuses = runJson("gh", [
+          "api",
+          `repos/${repo}/deployments/${dep.id}/statuses`,
+        ]);
+        if (Array.isArray(depStatuses)) {
+          const hit = depStatuses.find((s) => s?.environment_url);
+          if (hit?.environment_url) {
+            addRow("vercel", ".", hit.environment_url, hit.state || "unknown", "gh-deployment");
+            break;
+          }
+        }
+      }
+    }
+  }
+}
+
+process.stdout.write(`PR_NUMBER\t${prNumber}\n`);
+process.stdout.write(`PR_URL\t${prUrl}\n`);
+for (const row of rows) {
+  process.stdout.write(`PREVIEW\t${row}\n`);
+}
+NODE
+}
+
+while IFS=$'\t' read -r kind rest; do
+  case "$kind" in
+    PR_NUMBER) pr_number="$rest" ;;
+    PR_URL) pr_url="$rest" ;;
+    PREVIEW)
+      if [[ -n "$vercel_previews" ]]; then
+        vercel_previews+=$'\n'"$rest"
+      else
+        vercel_previews="$rest"
+      fi
+      ;;
+  esac
+done < <(resolve_pr_and_previews)
+
+echo "pr_number=$pr_number"
+echo "pr_url=$pr_url"
 echo
+
+if [[ -n "$vercel_previews" ]]; then
+  echo "== vercel preview deployments =="
+  echo "# project	root_directory	preview_url	status	source"
+  printf '%s\n' "$vercel_previews"
+  echo
+fi
 
 print_diff_anchors() {
   local range="$1"

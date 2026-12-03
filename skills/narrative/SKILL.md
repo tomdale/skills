@@ -16,7 +16,8 @@ Before writing:
 1. Run `../../scripts/branch-context.sh` (resolved relative to this skill
    directory, with `--base <branch>` for a stacked PR) when branch context is
    not already available. It prints commits, changed files, `github_repo`,
-   `head_sha`, and precomputed `#diff-<sha256>` anchors.
+   `head_sha`, open PR metadata, verified Vercel preview deployment URLs when
+   available, and precomputed `#diff-<sha256>` anchors.
 2. Read the full text of commit messages on the branch for intent and context.
 3. Read the surrounding implementation prior to the change so the narrative
    fits the existing system.
@@ -65,6 +66,21 @@ Before writing:
   - Existing PR: `https://github.com/<owner>/<repo>/pull/<number>/files#diff-<sha256>`
   - Unopened PR (no PR number yet): `https://github.com/<owner>/<repo>/compare/<base>...<head>#diff-<sha256>` for diff hunks, or `https://github.com/<owner>/<repo>/blob/<head-sha>/<path>` for durable file links
   - Directories (which have no `#diff-` anchor): `https://github.com/<owner>/<repo>/tree/<head-branch>/<dir>`
+
+## Preview deployment links
+
+- When `branch-context.sh` prints a `== vercel preview deployments ==` section
+  and the diff changes user-visible routes, pages, docs, or UI, include deep
+  links to specific examples of those changes on the preview deployment (link
+  to the affected pages, routes, sections, or anchors, using the root URL only
+  when the change lives on the landing page).
+- In multi-project repositories, match each changed surface to its Vercel
+  project using the `root_directory` column printed by `branch-context.sh`.
+- Prefer the stable git-branch preview URL when available so PR description
+  links reflect follow-up commits; never guess or construct a preview hostname.
+- Skip preview links when `branch-context.sh` finds no verified preview URL or
+  when the diff touches only backend, tooling, or test files with no
+  user-visible surface.
 
 ## Verification and gaps
 
