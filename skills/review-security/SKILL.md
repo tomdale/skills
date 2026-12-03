@@ -10,12 +10,19 @@ description: >
 
 # Review Security
 
-Audit trust boundaries from an explicit entry-point inventory rather than
-reading a diff top to bottom. Pin base and head commit SHAs, keep live working
-trees and external systems untouched, and run any local proof-of-concept or
-regression test in your own disposable worktree inside an isolated sandbox
-without host credentials, shared services, or unrestricted network (otherwise
-prove findings statically and disclose the blocker).
+Audit trust boundaries from an explicit entry-point inventory before reading a
+diff top to bottom. Pin base and head commit SHAs and keep the user's primary
+working tree and external systems untouched. On trusted code (same-repository
+branches in repositories the user works on, or code the user explicitly trusts
+for local execution), run local defensive regression tests or proofs of concept
+sequentially in a dedicated review worktree (reverting temporary review edits
+and deleting scratch files afterward) or in a disposable worktree (deleted
+afterward). On untrusted code (all other code, including cross-repository external forks
+and unknown external contributors without explicit local-execution trust from
+the user), execute any target or dependency code (tests, setup scripts, inline
+runtime imports, or unpacked packages) only inside an isolated sandbox without
+host credentials, shared services, or unrestricted network; otherwise prove
+findings statically and disclose the blocker.
 
 ## 1. Build the Trust-Boundary Table
 
@@ -52,7 +59,8 @@ the invariants reviewers commonly miss:
 
 Trace a concrete attacker sequence end to end through live callers and
 middleware for every candidate `High` or `Medium` finding, verifying with a
-minimal defensive regression test or PoC inside an isolated sandbox when
+minimal defensive regression test or PoC (in the dedicated or disposable
+worktree on trusted code, or inside an isolated sandbox on untrusted code) when
 feasible. Keep confirmed vulnerabilities separate from defense-in-depth
 hardening notes.
 

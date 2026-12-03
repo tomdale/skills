@@ -15,11 +15,18 @@ multiple model families with a separate adversarial verification phase that
 tries to disprove every provisional `High` and `Medium` finding before
 adjudication.
 
-Keep live working trees, shared branches, and external systems untouched. Give
-each worker that runs commands its own disposable worktree and delete it
-afterward. Run untrusted code or reproductions only inside an isolated sandbox
-without host credentials, shared services, or unrestricted network; otherwise
-verify statically and disclose the blocked execution.
+Keep the user's primary working tree, shared branches, and external systems
+untouched. On trusted code (same-repository branches in repositories the user
+works on, or code the user explicitly trusts for local execution), run tests,
+reproductions, and mutating checks sequentially in a dedicated review worktree
+(waiting for any background dependency setup, then reverting temporary review
+edits and deleting scratch files afterward), or give each concurrent
+command-running worker its own disposable worktree and delete it afterward. On untrusted code (all other code, including cross-repository external forks
+and unknown external contributors without explicit local-execution trust from
+the user), execute any target or dependency code (tests, setup scripts, inline
+runtime imports, or unpacked packages) only inside an isolated sandbox without
+host credentials, shared services, or unrestricted network; otherwise verify
+statically and disclose the blocked execution.
 
 ## Prepare
 
@@ -56,9 +63,12 @@ Instruct each verifier to try to disprove the claim:
 
 1. Trace live callers, configs, guards, and dependency behavior to verify
    reachability.
-2. When feasible inside an isolated sandbox, write and run a minimal
-   reproduction test or script in a dedicated disposable worktree at the pinned
-   SHA.
+2. When feasible, write and run a minimal reproduction test or script at the
+   pinned SHA: sequentially in the dedicated review worktree (reverting
+   temporary edits and deleting scratch files afterward) or in a disposable
+   worktree on trusted code, or inside an isolated sandbox on untrusted code.
+   When reproduction is blocked or infeasible, rely on static proof and record
+   the blocker.
 3. Return one verdict: `confirmed (reproduced)`, `confirmed (static proof)`,
    `disputed` (with the unverified code path or runtime blocker), or
    `falsified` (with the code path that refutes it).

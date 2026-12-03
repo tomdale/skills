@@ -17,33 +17,53 @@ or post comments.
 ## Prepare
 
 1. Fetch PR metadata (`gh pr view`) and pin the canonical PR URL, base
-   repository, `baseRefOid`, `headRefOid`, and archived status (`gh repo view
-   <base-repo> --json isArchived`).
+   repository, `baseRefOid`, `headRefOid`, fork status (`isCrossRepository`),
+   and archived status (`gh repo view <base-repo> --json isArchived`).
 2. Read existing PR reviews, review threads, and comments before reading code
    so you do not repeat answered questions or reopen settled decisions.
 3. Read the PR description, linked issue or ticket, repository instructions
    (`AGENTS.md`, `CLAUDE.md`), and the complete diff. Summarize the PR's
    contract and scope in a few lines; if the premise itself is broken, flag
    that at the top before evaluating details.
-4. Separate checkout isolation from execution isolation: static inspection of
-   surrounding callers needs only a disposable detached worktree (one per
-   worker if commands run, deleted afterward). Run untrusted PR tests or setup
-   scripts only inside an isolated sandbox without host credentials, shared
-   services, or unrestricted network; otherwise review statically and disclose
-   the blocked execution.
+4. Classify PR trust and set up execution before going deep:
+   - **Trusted PRs** (same-repository branches where `isCrossRepository` is
+     `false` in repositories the user works on, or PRs the user explicitly
+     trusts for local execution): execute targeted tests, typechecks, and
+     validation edits (reproduction tests, revert checks, or trial fixes) in a
+     dedicated review worktree. Overlap read-only passes with any background
+     dependency setup in that worktree. Run mutating checks (revert checks,
+     file-editing reproductions, or trial fixes) after parallel read-only
+     passes finish, sequentially (one mutating worker at a time, never
+     concurrently with readers or other writers on the same tree), and revert
+     any temporary review edits and delete scratch files and temp directories
+     created during validation afterward. When invoked from a non-dedicated
+     user checkout, leave it untouched and create a disposable detached
+     worktree (deleted afterward).
+   - **Untrusted PRs** (all other PRs, including cross-repository forks where
+     `isCrossRepository` is `true` and code from unknown external contributors
+     without explicit local-execution trust from the user): execute any PR code
+     or dependency code (tests, setup scripts, inline runtime imports, or
+     unpacked packages) only inside an isolated sandbox without host
+     credentials, shared services, or unrestricted network; otherwise review
+     statically and disclose the blocked execution.
 
 ## Review Passes
 
 Scale review depth to the PR's size and risk:
 
-- **Small, focused PR:** run one fresh-context pass.
+- **Small, focused PR:** run one fresh-context pass, plus targeted tests and
+  typechecks on trusted PRs (or inside an isolated sandbox).
 - **Substantial PR:** run each applicable pass below in its own fresh-context
   worker (in parallel when the harness allows), preferring different model
   families across passes:
   - **Correctness, edge cases, and tests:** trace real callers, failure paths,
     contracts, and test quality. Omit the PR author's prose summary from this
     brief so the reviewer verifies behavior directly from code and linked
-    requirements.
+    requirements. On trusted PRs (or inside an isolated sandbox), run targeted
+    tests and typechecks for changed packages; for bug fixes or behavior
+    changes with added or modified tests, run a revert check (temporarily
+    revert production hunks while keeping test hunks to confirm the tests fail,
+    then restore the worktree clean).
   - **Design and scope:** check abstraction fit, duplicate mechanisms,
     structural invariants, and scope proportionality (applying
     `review-architecture` when installed).
@@ -74,8 +94,10 @@ agent that raised it.
 
 1. Give the verifier the pinned `baseRefOid`, `headRefOid`, candidate claim,
    and code locations, and instruct it to try to disprove the claim by tracing
-   live callers, configs, guards, and inherited baseline behavior (or running a
-   minimal reproduction inside an isolated sandbox when feasible).
+   live callers, configs, guards, and inherited baseline behavior, and by
+   running a minimal reproduction test or trial fix (sequentially in the
+   dedicated review worktree on trusted PRs, restored clean afterward, or
+   inside an isolated sandbox on untrusted PRs).
 2. Drop refuted claims, and reclassify claims whose severity or PR-introduced
    status fails verification as non-blocking notes.
 3. Recommend `Request changes` only when at least one candidate blocking issue
