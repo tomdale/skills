@@ -297,11 +297,23 @@ details together; active prose does not mean breaking every clause into a
 separate sentence. Let the hard part of the subject produce the long sentence.
 
 Write concise prose the way an engineer explains a system aloud. Prefer natural
-plural subjects, idiomatic verbs, and everyday connectors ("but", "when", "if")
-over clipped singular rule-book clauses that restart the subject mid-sentence.
+plural subjects, idiomatic verbs, everyday connectors ("while", "but", "when",
+"if"), plain negation ("don't have their own"), and direct imperatives
+("Don't use...") over clipped singular rule-book clauses, formal axiom
+negation ("has no X of its own"), or singular-specimen prohibitions ("A button
+... must not be...").
 
 - Wrong: `A control shows only while it affects the active mode, and a hidden control keeps its value.`
 - Right: `Controls only appear when they affect the active mode, but keep their previous value when shown again.`
+- Wrong: `A build job writes artifacts to dist, and a lint job has no output directory of its own.`
+- Right: `Build jobs write artifacts to dist, while lint jobs don't have their own output directory.`
+- Wrong: `A link that submits a form must not be a plain anchor; wire it through the button handler.`
+- Right: `Don't use a plain anchor for links that submit a form; wire them through the button handler.`
+
+In dense model-only instruction files (`AGENTS.md`, `CLAUDE.md`, and prompt
+templates), keep precision rules (`missing-actor`, `ownership`, `state-verb`,
+`ai-tic`, `writer`, `minimizer`) and skip stylistic `cadence` rewrites when
+they add tokens to compressed specs.
 
 ## In a chat reply
 
