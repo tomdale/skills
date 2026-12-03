@@ -1,0 +1,19 @@
+name: Validate skills
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  frontmatter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run frontmatter validator self-test
+        run: ./scripts/validate-skill-frontmatter.sh --self-test
+      - name: Validate SKILL.md YAML frontmatter
+        run: ./scripts/validate-skill-frontmatter.sh

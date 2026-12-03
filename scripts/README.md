@@ -16,3 +16,6 @@ skill-specific helpers next to the skill unless they are reused elsewhere.
 - `task_get.js`: print the first pending task
 - `task_complete.js`: mark the first pending task complete or blocked
 - `task_archive.js`: archive a fully completed task file
+- `validate-skill-frontmatter.sh`: parse and validate YAML frontmatter across
+  every `SKILL.md` under `skills/` and `.agents/skills/` (pass `--self-test`
+  to check rejection cases)
