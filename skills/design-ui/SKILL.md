@@ -3,12 +3,12 @@ name: design-ui
 description: >
   Design UI that fits its product, content and reader: rank the real content,
   lay it out in that order, build every state, and verify the render. Reference
-  docs cover research, concepts, redesigns and critiques. Use before creating,
-  extending or redesigning a page, screen, component, HTML mockup, prototype,
-  landing page, or Markdown whose layout is the deliverable; when a design
-  looks generic or would fit any other product; and when asked to critique a
-  design. Load eradicate-ui-slop with it; that skill lists the tells to remove
-  and their exceptions.
+  docs cover research, concepts, HTML mockups, redesigns and critiques. Use
+  before creating, extending or redesigning a page, screen, component, HTML
+  mockup, prototype, landing page, or Markdown whose layout is the deliverable;
+  when a design looks generic or would fit any other product; and when asked to
+  critique a design. Load eradicate-ui-slop with it; that skill lists the tells
+  to remove and their exceptions.
 ---
 
 # Design UI
@@ -24,6 +24,7 @@ Run the core steps for every task except a critique. Some tasks also load docs f
 | Task | Also load |
 | --- | --- |
 | Small change to an existing screen | nothing |
+| Standalone HTML mockup or interactive prototype | mockups.md (plus research.md and concept.md when exploring options) |
 | New screen, new visual direction, or making a design less generic | research.md, concept.md |
 | Redesign of an existing screen | research.md, concept.md, redesign.md |
 | Critique only | critique.md, instead of the core steps |
@@ -54,18 +55,19 @@ Lay out the content in rank order, starting from concept.md's layout if you have
 - **Grouping.** Group with space and alignment: less space inside a group than between groups, from one spacing scale.
 - **Alignment.** Few shared edges, and columns for facts readers compare across rows.
 - **Density.** Screens for repeated expert use show more per line; occasional flows show one decision at a time.
+- **Measure and overflow.** Constrain prose line length, give containers explicit margins, and define wrapping, truncation, and scroll regions for long values.
 - **Copy.** Headings name the section in the reader's terms, buttons name their effect ("Delete 3 branches"), and errors say what happened and what to do next.
 
 ### 3. Build
 
-- **Components.** Use the product's components, tokens and typeface. Write a new one only when none fits, in the product's style.
-- **Colour.** Use the product's palette. Without one, use neutrals and one accent with one job, such as the primary action or the selection. Use semantic colours only for state.
-- **States.** Build every state from step 1 and the extreme content, not only the main path.
-- **Access.** Make focus order follow reading order and give every control an accessible name.
+- **Visual design from context.** Derive typography, colour, surfaces, elevation, corners, density, and components from the target context (the existing product, platform, brand, or medium). Use an existing product's real tokens and components; for a new product or direction, choose a visual language suited to its subject and audience.
+- **Fidelity.** Adjust fidelity to the task: low-fidelity grey boxes and real labels when exploring layout structure, mid-fidelity for hierarchy, copy, and flow, and target-matching visual fidelity when judging craft, states, or feel.
+- **States.** Build every state from step 1 and the extreme content alongside the main path.
+- **Access.** Make focus order follow reading order, keep text legible (4.5:1 contrast for normal text), and give every control an accessible name.
 
 ### 4. Verify
 
-1. **Render** in the surface it ships to, in each theme it supports and at each width it is used at, with typical and extreme content. Screenshot each. For a small change, cover only what it affects, and compare against your step 1 screenshots to catch regressions.
+1. **Render** in the target surface, in each theme it supports and at each width it is used at, with typical and extreme content. Screenshot each. For a small change, cover only what it affects, and compare against your step 1 screenshots to catch regressions.
 2. **Squint** at each screenshot. The eye should land on the top-ranked fact first and then follow the ranking; where it doesn't, fix position and size before adding emphasis.
 3. **Exercise** it: tab through every control, read the accessibility tree for names and roles, trigger each state, and check that every number, status and promise on the screen matches real product behaviour.
 4. **Run reference checks** from any docs you loaded.
