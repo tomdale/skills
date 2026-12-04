@@ -1,40 +1,79 @@
 ---
 name: pr-feedback
 description: >
-  Draft, get user approval for, and post GitHub pull request comments through a
-  pending review. Use only when turning review findings or notes into GitHub
-  comments or submitting a PR review; use review-pr to evaluate a PR first.
+  Walk a reviewer through PR review findings one issue at a time, each with
+  code context, an explanation, an assessment, and a drafted comment, then post
+  the approved comments as a GitHub pull request review. Use only when turning
+  review findings or notes into GitHub comments or submitting a PR review; use
+  review-pr to evaluate a PR first.
 ---
 
 # PR Feedback
 
-Turn evaluated PR findings or local review notes into high-signal GitHub review
-comments. Prefer precise inline comments for code-specific concerns, reserve
-the general review body for cross-cutting themes, draft human-facing comment
-text with the prose-writing model, and post nothing until the user explicitly
+Turn evaluated PR findings or local review notes into GitHub review comments,
+one issue at a time. The reviewer (the user) reads each finding with its code
+context, explanation, assessment, and drafted comment, then approves, edits,
+discusses, or skips it. Post nothing to GitHub until the reviewer explicitly
 approves the exact text, targets, and review event.
 
 ## Prepare
 
 1. When handed off from `review-pr`, use the canonical PR URL, base repository,
-   reviewed `headRefOid`, candidate locations, and cross-family verification
-   records for any blocking issues; otherwise look up the PR with `gh pr view`.
-   Always verify the PR's current `headRefOid`, open state, and
-   `gh repo view <base-repo> --json isArchived` before writing. Keep feedback
-   local on archived repositories.
+   pinned `baseRefOid` and `headRefOid`, reviewer orientation, findings, and
+   verification records; otherwise look up the PR with `gh pr view`. Verify
+   the PR's current `headRefOid`, open state, and
+   `gh repo view <base-repo> --json isArchived`. Keep feedback local on
+   archived repositories. When the current `headRefOid` differs from the
+   reviewed one, recheck every finding's location against the current diff
+   and treat its verification record as stale.
 2. Read the diff, surrounding code, relevant tests, existing PR threads, and
    any local review notes. If the PR has not been evaluated yet, run
    `review-pr` when installed (otherwise inspect the diff, callers, and tests
    directly before drafting); use `walkthrough` only to understand changes or
-   develop local review notes.
-3. Group candidate feedback into inline comments first and general review
-   themes second.
-4. When `agent-voice` is installed, configured, and permitted for the content,
-   run `voicecheck -` on drafted comment bodies and judge each finding against
-   its standard; otherwise review prose manually and note `voicecheck` did not
-   run.
+   develop local review notes. When no reviewer orientation was handed off,
+   summarize the PR's contract and scope in a few lines.
+3. List the candidate findings with one issue per finding. Give each a stable
+   slug (the handed-off slug, or a short kebab-case name such as
+   `stale-cache-key`) and use that slug through discussion, revision, and
+   posting. Split a note that covers unrelated concerns into separate
+   findings, because the reviewer decides on each finding separately and each
+   approved finding posts as its own comment.
+4. Order the findings blocking, then non-blocking, then questions, in diff
+   order within each group.
 
-Do not post discovery notes, rough drafts, or unapproved comments to GitHub.
+Prepare and present every candidate finding. The reviewer decides on a finding
+after reading its four parts.
+
+## Prepare Each Finding
+
+Complete each part of a finding before presenting it:
+
+1. **Orientation:** the file path, the symbol or line anchor, one or two
+   plain-English sentences on what this code does and what the PR changed
+   here, and the relevant diff or code context. An interactive card that
+   fetches code from an anchor displays the context itself; in chat, show the
+   hunk or excerpt directly.
+2. **Explanation:** a numbered step-by-step trace of a concrete scenario in
+   which the issue manifests, citing the code path and lines at each step. For
+   a `question`, trace the code path that raises it.
+3. **Analysis and assessment:**
+   - disposition (`blocking`, `non_blocking`, or `question`) and origin
+     (`introduced` by the PR, or `inherited` from pre-existing code);
+   - impact: why the issue matters, or why it is non-blocking or caveated;
+   - verification: the method (`executed` or `static`), the command and its
+     result, the finder model, and for a blocking finding the independent
+     cross-family verifier model and outcome, `confirmed` or `unverified`
+     (see `Blocking Finding Verification`);
+   - the suggested fix or trade-off.
+4. **Draft PR feedback:** the exact target and the GitHub-flavored Markdown
+   comment body. A `line` target is an inline comment anchored to a diff line
+   or range, a `file` target is a file-level comment, and a `review_body`
+   target is a paragraph in the general review body for a cross-cutting theme
+   without a single anchor. Draft the body with the prose-writing model,
+   following `Comment Structure`. When `agent-voice` is installed, configured,
+   and permitted for the content, run `voicecheck -` on the body and judge
+   each flagged sentence against its standard; otherwise review the prose
+   manually and note that `voicecheck` did not run.
 
 ## Comment Structure
 
@@ -42,12 +81,11 @@ Apply these formatting rules to drafted review comments:
 
 - Never include a header, title, label, or introductory heading (such as
   `## Review` or `**Summary:**`); begin directly with the review text.
-- Open every general (top-level) PR review comment with one friendly BLUF
-  sentence that states the overall disposition and prepares the reader for the
-  feedback below. Inline comments open directly with the issue or question they
+- Open the general review body with one friendly BLUF sentence that states the
+  overall disposition and prepares the reader for the feedback below. Inline
+  and file-level comments open directly with the issue or question they
   address.
-- For each issue described in a comment, explain how it manifests in three
-  parts:
+- Explain how the issue manifests:
   1. A short, plain-English description of the issue in 1-2 sentences.
   2. A numbered step-by-step walkthrough of a concrete example scenario that
      causes the issue to manifest, with concise references to the specific code
@@ -67,20 +105,6 @@ Apply these formatting rules to drafted review comments:
   permanent GitHub review comments; discuss CI only when a failure exposes a
   defect in the change.
 
-## Draft Inline Comments
-
-Show every proposed inline comment in full before posting anything to GitHub:
-
-- The file, diff anchor, and nearby code or line range.
-- The exact Markdown body to post, following `Comment Structure`.
-- A prompt asking the user to approve, edit, or skip.
-
-Batch related inline comments into one approval pass when presenting a compact
-set of findings, or walk through them one at a time (waiting for the user's
-response before proposing the next comment) when the user prefers iterating
-individually. Wait for explicit approval before posting, and ask for renewed
-approval whenever wording, anchors, or targets change.
-
 Good comments:
 
 - Cite specific code and behavior.
@@ -91,66 +115,145 @@ Good comments:
 - Ask the contract, ownership, lifecycle, state, failure-mode, or test-coverage
   question that the code raises.
 - Explain why the question matters without overstating certainty.
-- Tag requested reviewers exactly as the user asks.
+- Tag people exactly as the reviewer asks.
 
 Avoid:
 
 - Vague architectural discomfort without code evidence.
-- Long lists of unrelated concerns in one inline comment.
 - Nitpicks unless they point at a real modeling or maintainability issue.
 - Rephrasing local environment workarounds as verification instructions.
 
-## Use Pending Reviews
+## Blocking Finding Verification
 
-Use a pending GitHub PR review for approved inline comments rather than
-creating standalone PR comments unless the user explicitly asks.
+Every blocking finding has a cross-family verification record for the current
+`headRefOid`: the model family that raised it, the independent fresh-context
+verifier from a different model family, and the outcome. A record handed off
+from `review-pr` for the same `headRefOid` is current. For a blocking finding
+from local review notes, a single-family review, or a stale head SHA, run the
+verifier before presenting the finding, in parallel with drafting the other
+findings:
 
-1. Before writing, inspect the authenticated reviewer's existing pending
-   reviews on the PR so you never silently adopt or submit unrelated draft
-   comments.
-2. Compute GitHub diff positions from the aggregate PR diff (`gh pr diff
-   --patch` at the verified `headRefOid`); if the PR head changed since review,
-   revalidate affected anchors and show the updated placement before posting.
-3. Create the pending review with the first approved inline comment via the
-   GitHub REST review creation endpoint, record its id and node id, and append
-   later approved comments to that pending review via GitHub GraphQL
-   `addPullRequestReviewComment` (`pullRequestReviewId`, `commitOID`, `path`,
-   `position`, `body`) when REST cannot append.
+1. Instruct the verifier to try to disprove the claim against live callers,
+   inherited baseline behavior, and runtime paths (or with an isolated sandbox
+   reproduction when feasible).
+2. Drop a refuted finding, and reclassify as `non_blocking` a finding whose
+   severity or `introduced` origin fails verification.
+3. If the harness cannot run an agent from a different model family, present
+   the finding with the verification outcome `unverified` and disclose the
+   missing check.
 
-If a GitHub API call fails, explain the failure briefly, preserve the approved
-comment text locally, and choose the least surprising recovery path. Do not
-submit the pending review while recovering from comment-posting failures.
+Verify a finding the same way when the reviewer changes it to `blocking`
+during the session.
 
-## Final Review Submission
+## Present Findings
 
-Before proposing or submitting a `REQUEST_CHANGES` review, verify every
-blocking issue with an independent fresh-context agent from a different model
-family than the agent that raised it. Instruct the verifier to try to disprove
-each claim against live callers, inherited baseline behavior, and runtime paths
-(or with an isolated sandbox reproduction when feasible). Run this verification
-pass before proposing `REQUEST_CHANGES` whenever a blocking issue comes from
-local review notes, a single-family review, or a stale head SHA. Drop refuted
-issues, reclassify non-blocking ones, and switch the proposed event to
-`COMMENT` or `APPROVE` when no verified blocking issues exist. If the harness
-cannot run an agent from a different model family, do not submit
-`REQUEST_CHANGES`; disclose the missing verification and propose `COMMENT` or
-leave the review pending until cross-family verification runs.
+Start the review session with the PR link, the reviewer orientation (the PR's
+contract and scope), and the pinned `headRefOid`.
 
-After finishing inline comments (or for a general review with zero inline
-comments):
+When the harness provides an interactive PR review card that accepts findings
+one at a time:
 
-1. Draft the general review body (if any) connecting cross-cutting themes
-   without repeating inline walkthroughs, following `Comment Structure`.
-2. Show the user the destination PR, GitHub review event (`COMMENT`, `APPROVE`,
-   or `REQUEST_CHANGES`), the complete list of pending inline comments to be
-   submitted, the exact general review body, and (for `REQUEST_CHANGES`) the
-   finder and verifier model families and verification summary for each
-   blocking issue.
-3. Submit the review only after the user explicitly approves that exact
-   destination, event, comment set, and body.
+1. Draft the findings in presentation order and send each one to the card as
+   soon as its four parts are complete, so the reviewer can read, inspect the
+   code, edit, and decide on the first finding while the others arrive.
+2. Finalize the card with the draft opening summary and the recommended review
+   event once every finding is in the card.
+3. When the reviewer sends discussion notes or revision requests, investigate
+   each one against the code (rerunning the check or the verifier when the
+   claim is disputed) and reply directly on the discussed finding. Revise the
+   parts the investigation changes, or mark the finding withdrawn with the
+   reason when the investigation disproves it. Submit only the changed
+   findings back to the active review session, so the reviewer's decisions on
+   every other finding are intact.
+
+When the harness has no interactive PR review card, present one finding per
+message with all four parts in full, including the diff hunk or code excerpt,
+and end the message by asking the reviewer to approve, edit, discuss, or skip.
+Wait for the reviewer's response before presenting the next finding. After the
+last finding, show the draft opening summary and the recommended review event.
+
+A comment body the reviewer edits is approved text; post it verbatim. When you
+change a comment body, anchor, or target, ask the reviewer to approve the
+changed finding.
+
+## Review Event and Summary
+
+The review body is the opening summary followed by each approved `review_body`
+comment. The opening summary connects cross-cutting themes without repeating
+inline walkthroughs and follows `Comment Structure`. A review with zero
+findings consists of the opening summary and the review event.
+
+Recommend the review event from the findings the reviewer approved, starting
+from the `review-pr` disposition when one was handed off:
+
+- `REQUEST_CHANGES` only when at least one approved finding is blocking and
+  every approved blocking finding has a `confirmed` cross-family verification
+  record for the current `headRefOid`.
+- `APPROVE` when the review found the PR ready to merge and no approved finding
+  is blocking.
+- `COMMENT` for every other submitted review, including one with an
+  `unverified` blocking finding.
+- `PENDING` to save the comments as a pending review on GitHub, which the
+  reviewer finishes and submits there. Recommend it when the reviewer asks to
+  finish in GitHub, or to hold a review until cross-family verification runs.
+
+## Post
+
+Post approved comments as one GitHub PR review; create standalone PR comments
+only when the reviewer explicitly asks.
+
+1. Confirm every finding has a decision: approved, skipped, or withdrawn. Ask
+   about each undecided finding.
+2. Show the submission plan: the destination PR, the review event, every
+   approved comment with its target, anchor, and exact body, the exact review
+   body, and (for `REQUEST_CHANGES`) the finder and verifier model families
+   and verification summary for each blocking finding. Write to GitHub only
+   after the reviewer explicitly approves that exact destination, event,
+   comment set, anchors, and body. When a finalized review card shows the
+   plan, the reviewer's approval in the card approves it. Post the event,
+   summary, comment bodies, and decisions the card returns.
+3. Verify the PR's current `headRefOid`, open state, and archived status
+   immediately before the first write. If the head changed since review,
+   recompute the affected anchors, show the updated placements, and ask for
+   approval of the updated plan. If the PR is closed or merged or the
+   repository is archived, keep the feedback local and report it.
+4. Inspect the authenticated reviewer's existing pending reviews on the PR.
+   GitHub allows one pending review per reviewer per PR, so when a pending
+   review exists that this session did not create, show its comments and ask
+   the reviewer how to proceed before writing. Never silently adopt or submit
+   unrelated draft comments.
+5. Compute GitHub diff positions from the aggregate PR diff
+   (`gh pr diff --patch` at the verified `headRefOid`).
+6. Execute the approved plan exactly:
+   - A plan with only `line` and `review_body` targets goes in one request to
+     the GitHub REST review creation endpoint (`commit_id`, `event`, `body`,
+     `comments`); omit `event` for `PENDING`.
+   - A plan with a `file` target creates the review as pending, appends each
+     file-level comment via GitHub GraphQL `addPullRequestReviewThread`
+     (`pullRequestReviewId`, `path`, `subjectType: FILE`, `body`), checks that
+     the pending review's comments match the plan, and then submits the review
+     with the approved event and review body (leaving it pending for
+     `PENDING`).
+
+When the reviewer asks to save approved comments to GitHub as each finding is
+approved, run steps 3 to 5 before the first write. Create the pending review
+with the first approved inline comment via the REST review creation endpoint,
+record its id and node id, and append later approved comments via GitHub
+GraphQL `addPullRequestReviewComment` (`pullRequestReviewId`, `commitOID`,
+`path`, `position`, `body`) when REST cannot append. After the last finding,
+complete steps 1 to 3 and submit that pending review with the approved event
+and review body.
+
+If a GitHub API call fails, stop writing, preserve the approved comment text
+locally, and read back from GitHub which review and comments were saved. Tell
+the reviewer what was saved and what is missing, then offer to retry the
+missing comments, leave the pending review as it is, or delete the pending
+review this session created. Submit a pending review only when its comments
+match the approved plan.
 
 ## Completion
 
 Report the submitted review URL (or pending review id), the GitHub review
-event, the count of inline comments included, and whether a general review
-comment was submitted.
+event, the count of inline and file-level comments included, whether a review
+body was submitted, and the outcome of every finding by slug: posted, skipped,
+or withdrawn.

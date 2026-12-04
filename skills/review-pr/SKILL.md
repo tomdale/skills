@@ -3,16 +3,16 @@ name: review-pr
 description: >
   Evaluate someone else's GitHub pull request and recommend Approve, Comment,
   or Request changes. Use when reviewing a colleague's PR before deciding on a
-  verdict or handing off selected findings to pr-feedback; use review-changes
-  for your own local changes.
+  verdict or handing off findings to pr-feedback; use review-changes for your
+  own local changes.
 ---
 
 # Review PR
 
-Evaluate a GitHub pull request and produce a clear verdict and candidate
-findings. Keep the user's checkout and GitHub untouched during the review; hand
-off approved comment candidates to `pr-feedback` when the user wants to draft
-or post comments.
+Evaluate a GitHub pull request and produce a clear verdict and a set of
+findings, one issue each. Keep the user's checkout and GitHub untouched during
+the review; hand off every finding to `pr-feedback` when the user wants to
+review and post comments.
 
 ## Prepare
 
@@ -99,31 +99,51 @@ agent that raised it.
    dedicated review worktree on trusted PRs, restored clean afterward, or
    inside an isolated sandbox on untrusted PRs).
 2. Drop refuted claims, and reclassify claims whose severity or PR-introduced
-   status fails verification as non-blocking notes.
+   status fails verification as `non_blocking` findings.
 3. Recommend `Request changes` only when at least one candidate blocking issue
    passes cross-family verification as blocking.
 4. If the harness cannot run an independent agent from a different model
-   family, label the candidate blocking issues unverified, disclose the missing
-   cross-family check, and recommend `Comment` without requesting changes.
+   family, label the candidate blocking issues `unverified`, disclose the
+   missing cross-family check, and recommend `Comment` without requesting
+   changes.
 
 ## Output and Handoff
 
-Present a concise review brief containing:
+Present a concise review brief containing, in this order:
 
+- reviewer orientation: the PR's contract and scope in a few lines, with a
+  broken premise flagged first;
 - canonical PR link, pinned `baseRefOid` and `headRefOid`, and recommended
   disposition (`Approve`, `Comment`, or `Request changes`);
-- blocking issues first, followed by non-blocking suggestions and clarifying
-  questions, each with `path:line`, `introduced` or `inherited`, verification
-  mode (`executed` command or `static`), impact, suggested fix or question, and
-  (for blocking issues) the finder and verifier model families with the
-  verification outcome;
+- findings, one issue per finding, ordered blocking, then non-blocking, then
+  questions, in diff order within each group;
 - executed checks, unverified surfaces with blockers, and clean passes.
 
-On an archived repository, keep feedback local. Otherwise ask which findings
-the user wants to post and hand off the canonical PR URL, base repository,
-reviewed `headRefOid`, selected candidate locations, and cross-family
-verification records for blocking issues to `pr-feedback` when installed. When
-posting directly via `gh` without `pr-feedback`, enforce the same cross-family
-verification requirement before proposing `REQUEST_CHANGES`, draft comment text
-with the prose-writing model, show the exact text, targets, and review event,
-and wait for explicit approval.
+Give each finding:
+
+- a stable slug (a short kebab-case name such as `stale-cache-key`) that
+  identifies it in the brief, the handoff, and later discussion;
+- disposition: `blocking`, `non_blocking`, or `question`;
+- origin: `introduced` or `inherited`;
+- `path:line`;
+- verification method and result: `executed` with the command and its result,
+  or `static` with the callers and paths traced;
+- impact and the suggested fix or question;
+- for a blocking finding, the finder and verifier model families and the
+  verification outcome (`confirmed`, or `unverified` when no cross-family
+  verifier ran).
+
+Split an observation that covers unrelated concerns into separate findings.
+
+On an archived repository, keep feedback local. Otherwise, when the user wants
+to review and post comments, hand off to `pr-feedback` (when installed) the
+canonical PR URL, base repository, pinned `baseRefOid` and `headRefOid`,
+reviewer orientation, every finding in brief order with all of its fields, and
+the cross-family verification record for each blocking finding. `pr-feedback`
+shows the user each finding with its code context and drafted comment, and the
+user approves, edits, discusses, or skips it there.
+
+When posting directly via `gh` without `pr-feedback`, enforce the same
+cross-family verification requirement before proposing `REQUEST_CHANGES`, draft
+comment text with the prose-writing model, show the exact text, targets, and
+review event, and wait for explicit approval.
