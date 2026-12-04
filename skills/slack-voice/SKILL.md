@@ -31,6 +31,9 @@ questions and suggestions invite the reader's context.
   and drop the trailing period on single-sentence casual replies. Use standard
   capitalization on standalone multi-sentence updates, channel-wide
   announcements, and sentences opening with `I`, `FYI`, or a proper noun.
+- Capitalize people's names, and `@`-tag each person on their first mention in a
+  message (using Slack's `<@USER_ID>` syntax when sending through the API). Use
+  their plain capitalized name on later mentions.
 - Avoid em dashes (`—`) and chained semicolons in Slack messages. Use a comma,
   period, parentheses, or a separate sentence.
 
@@ -45,7 +48,7 @@ concrete symptom or consequence.
 ### Asking a question or clarifying
 
 When addressing a specific person, tag them up front without a greeting or
-comma (`@sam how does this work with...?`). Otherwise open straight with the
+comma (`@Sam how does this work with...?`). Otherwise open straight with the
 question (`to clarify, you're saying...?`, `dumb question, ...?`). Include only
 the context needed to make the question answerable. When replying to one line
 in a longer message, quote that line with `>` and follow straight with the
@@ -54,7 +57,7 @@ question.
 ### Requesting or responding to a PR review
 
 Keep review asks to one line stating what the PR fixes or changes plus the link
-(`could I get a quick review on this, fixes X <link>`, `@alex mind giving this
+(`could I get a quick review on this, fixes X <link>`, `@Alex mind giving this
 one a review? <link>`). Keep review follow-ups and approvals equally short
 (`left one comment on <link>`, `approved, thanks for adding the test!`),
 without reciting every commit or change in the diff.
@@ -122,7 +125,7 @@ Approving after a re-review:
 Pushing back on a UI or architecture proposal:
 
 - Stiff: `I have a few concerns with this approach: • **Discoverability:** A floating button is easy to miss. • **Background work:** Long-running tasks still need status visibility. Let me know your thoughts!`
-- Natural: `@sam I agree w/ you the entry point isn't obvious, though I wonder if a floating button is just as easy to miss? maybe a hybrid where the sidebar stays default and we only show a floating indicator when you close it with tasks still running`
+- Natural: `@Sam I agree w/ you the entry point isn't obvious, though I wonder if a floating button is just as easy to miss? maybe a hybrid where the sidebar stays default and we only show a floating indicator when you close it with tasks still running`
 
 Sharing a rollout update:
 
