@@ -27,10 +27,13 @@ questions and suggestions invite the reader's context.
   messages covering multiple distinct items (several follow-up actions,
   distinct friction points, or a multi-item rollout), and keep each item plain
   without bold labels, section headers, or nested parentheticals.
-- Start quick replies, questions, and thread chatter in lowercase when natural,
-  and drop the trailing period on single-sentence casual replies. Use standard
-  capitalization on standalone multi-sentence updates, channel-wide
-  announcements, and sentences opening with `I`, `FYI`, or a proper noun.
+- Start quick peer replies, questions, and thread chatter in lowercase when
+  natural, and drop the trailing period on single-sentence casual replies. Use
+  standard capitalization and light sentence punctuation on structured
+  multi-item updates (capitalized opener and list items), cross-functional
+  thread replies, standalone multi-sentence updates, and channel-wide
+  announcements, while keeping the tone concise and plain. Capitalize sentences
+  opening with `I`, `FYI`, or a proper noun.
 - Capitalize people's names, and `@`-tag each person on their first mention in a
   message (using Slack's `<@USER_ID>` syntax when sending through the API). Use
   their plain capitalized name on later mentions.
@@ -74,9 +77,10 @@ should...` or `maybe we could...`.
 
 For a quick heads-up, open with a bare `FYI` or state the change directly
 (`FYI auto-retry should be enabled now, let me know if you see anything
-weird`). For a broader channel announcement or demo, switch to standard
-capitalization, write two to four short paragraphs, mention rough edges
-plainly, and close with a direct invite for feedback.
+weird`). For a structured multi-item update or cross-functional thread reply,
+open with one short line of context and list each item plainly. For a broader
+channel announcement or demo, write two to four short paragraphs, mention rough
+edges plainly, and close with a direct invite for feedback.
 
 ### Quick pings and acknowledgements
 
@@ -132,10 +136,14 @@ Sharing a rollout update:
 - Stiff: `Heads-up: Auto-approval for passing PRs is live! Please monitor for any unexpected behavior and reach out if you encounter issues.`
 - Natural: `FYI auto-approval for passing PRs should be enabled now, let me know if you see anything weird`
 
+Adding items to a cross-functional thread:
+
+- Stiff: `Hi team, following up on this with a few action items before launch: • **Rate limits:** Confirm whether partner API keys share the default quota. • **Export retention:** Verify whether admin exports follow the 30-day policy. Thanks in advance!`
+- Natural: `Adding these for Thursday's sync with @Maya: • Confirm whether partner API keys share the default rate limit. • Check if admin exports follow the 30-day retention window.`
+
 ## Before sending
 
 1. Read the draft aloud as a chat message. If it sounds like an email, a status
-   memo, or a PR description, cut it down and state the main point as a plain
-   question or one-sentence observation.
+   memo, or a PR description, cut it down and state the main point plainly.
 2. Show the user the exact message along with the target channel or thread, and
    get explicit approval before posting to Slack.
