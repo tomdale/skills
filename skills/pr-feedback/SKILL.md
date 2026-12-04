@@ -82,9 +82,11 @@ Apply these formatting rules to drafted review comments:
 - Never include a header, title, label, or introductory heading (such as
   `## Review` or `**Summary:**`); begin directly with the review text.
 - Open the general review body with one friendly BLUF sentence that states the
-  overall disposition and prepares the reader for the feedback below. Inline
-  and file-level comments open directly with the issue or question they
-  address.
+  overall disposition and prepares the reader for any feedback below. Stop
+  after that sentence unless approved `review_body` findings follow; listing or
+  recapping inline comments, file comments, or earlier commits duplicates the
+  threads below. Inline and file-level comments open directly with the issue or
+  question they address.
 - Explain how the issue manifests:
   1. A short, plain-English description of the issue in 1-2 sentences.
   2. A numbered step-by-step walkthrough of a concrete example scenario that
@@ -156,7 +158,7 @@ one at a time:
 1. Draft the findings in presentation order and send each one to the card as
    soon as its four parts are complete, so the reviewer can read, inspect the
    code, edit, and decide on the first finding while the others arrive.
-2. Finalize the card with the draft opening summary and the recommended review
+2. Finalize the card with the draft opening sentence and the recommended review
    event once every finding is in the card.
 3. When the reviewer sends discussion notes or revision requests, investigate
    each one against the code (rerunning the check or the verifier when the
@@ -170,18 +172,19 @@ When the harness has no interactive PR review card, present one finding per
 message with all four parts in full, including the diff hunk or code excerpt,
 and end the message by asking the reviewer to approve, edit, discuss, or skip.
 Wait for the reviewer's response before presenting the next finding. After the
-last finding, show the draft opening summary and the recommended review event.
+last finding, show the draft opening sentence and the recommended review event.
 
 A comment body the reviewer edits is approved text; post it verbatim. When you
 change a comment body, anchor, or target, ask the reviewer to approve the
 changed finding.
 
-## Review Event and Summary
+## Review Event and Body
 
-The review body is the opening summary followed by each approved `review_body`
-comment. The opening summary connects cross-cutting themes without repeating
-inline walkthroughs and follows `Comment Structure`. A review with zero
-findings consists of the opening summary and the review event.
+Build the review body from one opening sentence (following `Comment Structure`)
+and each approved `review_body` finding. Place each cross-cutting concern in
+its own `review_body` finding. A review with zero findings, including a
+re-review `APPROVE`, consists of that single opening sentence and the review
+event.
 
 Recommend the review event from the findings the reviewer approved, starting
 from the `review-pr` disposition when one was handed off:
