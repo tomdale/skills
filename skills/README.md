@@ -28,6 +28,7 @@ This plugin currently bundles:
 - `review-pr`
 - `review-security`
 - `ship-pr`
+- `slack-voice`
 - `stacked-prs`
 - `tui-development`
 - `typography`
