@@ -11,7 +11,7 @@ My personal agent skills and lightweight workflow helpers. These are written for
 - [deep-audit](skills/deep-audit/SKILL.md) — Run an adversarial, multi-model, multi-pass audit with independent falsification for high-stakes PRs, releases, or subsystems.
 - [design-ui](skills/design-ui/SKILL.md) — Design UI fitted to its product and content: rank the real content, compose from it, build every state, and verify the render, with references for research, concept exploration, HTML mockups, redesign baselines, and critique.
 - [documentation-comments](skills/documentation-comments/SKILL.md) — Write or review documentation comments that explain intent names and types can't express.
-- [eradicate-ui-slop](skills/eradicate-ui-slop/SKILL.md) — Remove the content, copy, and structural tells of agent-built UI, with a fast-model checker for source and screenshots.
+- [eradicate-ui-slop](skills/eradicate-ui-slop/SKILL.md) — Ban the visual and copy tells of agent-built UI, with a fast-model checker for source and screenshots.
 - [exec-summarizer](skills/exec-summarizer/SKILL.md) — Summarize technical material for an executive reader who wants substance with minimal overhead.
 - [fix-pr-checks](skills/fix-pr-checks/SKILL.md) — Diagnose and fix failing GitHub PR checks for the current branch.
 - [interactive-shell](skills/interactive-shell/SKILL.md) — Interact with programs that require a real terminal or PTY, like REPLs and prompt-driven CLIs.
