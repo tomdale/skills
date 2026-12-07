@@ -11,8 +11,7 @@ description: >
 
 Evaluate a GitHub pull request and produce a clear verdict and a set of
 findings, one issue each. Keep the user's checkout and GitHub untouched during
-the review; hand off every finding to `pr-feedback` when the user wants to
-review and post comments.
+the review.
 
 ## Prepare
 
@@ -135,13 +134,20 @@ Give each finding:
 
 Split an observation that covers unrelated concerns into separate findings.
 
-On an archived repository, keep feedback local. Otherwise, when the user wants
-to review and post comments, hand off to `pr-feedback` (when installed) the
-canonical PR URL, base repository, pinned `baseRefOid` and `headRefOid`,
-reviewer orientation, every finding in brief order with all of its fields, and
-the cross-family verification record for each blocking finding. `pr-feedback`
-shows the user each finding with its code context and drafted comment, and the
-user approves, edits, discusses, or skips it there.
+On an archived repository or a closed or merged PR, keep feedback local and
+stop after the brief. On an open PR in a non-archived repository, when
+`pr-feedback` is installed and the harness provides an interactive PR review
+card, continue directly into `pr-feedback` right after producing the brief
+unless the user asked for a brief only. Pass `pr-feedback` the canonical PR
+URL, base repository, pinned `baseRefOid` and `headRefOid`, reviewer
+orientation, every finding in brief order with all of its fields, and the
+cross-family verification record for each blocking finding. `pr-feedback` opens
+the interactive review card with each finding's code context and drafted
+comment (or the review summary and event when there are zero findings); nothing
+posts to GitHub until the user approves, and the user can edit, discuss, skip,
+or dismiss it there. Without an interactive PR review card, stop after the
+brief and hand off to `pr-feedback` when the user asks to review and post
+comments.
 
 When posting directly via `gh` without `pr-feedback`, enforce the same
 cross-family verification requirement before proposing `REQUEST_CHANGES`, draft

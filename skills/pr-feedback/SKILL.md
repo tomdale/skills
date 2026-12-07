@@ -159,7 +159,8 @@ one at a time:
    soon as its four parts are complete, so the reviewer can read, inspect the
    code, edit, and decide on the first finding while the others arrive.
 2. Finalize the card with the draft opening sentence and the recommended review
-   event once every finding is in the card.
+   event once every finding is in the card (or finalize directly with zero
+   findings when none apply).
 3. When the reviewer sends discussion notes or revision requests, investigate
    each one against the code (rerunning the check or the verifier when the
    claim is disputed) and reply directly on the discussed finding. Revise the
