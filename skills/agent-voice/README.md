@@ -143,7 +143,7 @@ Judge each flagged line against `SKILL.md`: keep factual bounds the reader needs
 
 | Category | What it catches | Example |
 | --- | --- | --- |
-| `ai-tic` | Overused synthetic verbs and jargon | `The launch is gated on approval.` / `The pane gains Overview.` |
+| `ai-tic` | Overused synthetic verbs, jargon, and stock tics | `The launch is gated on approval.` / `The pane gains Overview.` / `The wrapper itself isn't the point.` |
 | `missing-actor` | Actorless passives, data moving without a named sender, `says so` | `No vendor code is bundled.` / `Output goes to out/.` |
 | `state-verb` | `stays`, `remains`, or `retains` in place of component behavior | `The core stays on loopback.` |
 | `ownership` | Software component said to `own` a task or resource | `The plugin owns deletion.` |
@@ -170,7 +170,7 @@ The public JSONL datasets under [`scripts/evals/`](scripts/evals/README.md) test
 
 | Suite | Size | Scope | Score at `0.60` |
 | --- | ---: | --- | --- |
-| `fixtures.jsonl` (`voicecheck --selftest`) | 118 | All 9 categories, hard negatives, headings, table cells | `57/57` recall, `0/61` clean false positives |
+| `fixtures.jsonl` (`voicecheck --selftest`) | 122 | All 9 categories, hard negatives, headings, table cells | `59/59` recall, `0/63` clean false positives |
 | `corpus.jsonl` (`scripts/evals/run.py`) | 745 | 12 personal, 7 major OSS, and 8 community BB/Pi repos (READMEs, PRs, issues), max 8 rows/file | `0.77` F1 (`0.74` prec, `0.81` rec, `0.92` acc) |
 | `heldout.jsonl` (`scripts/evals/run.py --heldout`) | 126 | Frozen, repo/file-disjoint split (8 major OSS + 8 community BB/Pi repos: READMEs, PRs, issues) | `0.87` F1 (`0.88` prec, `0.86` rec, `0.93` acc) |
 

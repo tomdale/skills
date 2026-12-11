@@ -61,6 +61,7 @@ are acceptable when their meaning is clear.
 | "leverages", "utilises" | uses |
 | "gated on" a check, a review, a flag | the condition it waits for, the person who decides |
 | "X survives" for a fact that still holds | what the code, test or command does |
+| "X isn't the point" / "X is not the point" (any tense) | state directly what the change or system does |
 
 - Wrong: `What it carries: a subject, an optional file path, and a sentence of background.`
 - Right: `Its fields are a subject, an optional file path, and a sentence of background.`
@@ -76,6 +77,8 @@ are acceptable when their meaning is clear.
 - Right: `A person approves the launch before it starts.` (In an imperative checklist: `Get approval from the release lead before promoting the flag.`)
 - Wrong: `A GitHub rate limit or 5xx during the approval-time recheck read as "outside the directories".`
 - Right: `The approval-time recheck treated a GitHub rate limit or 5xx as "outside the directories".`
+- Wrong: `The config format itself isn't the point.`
+- Right: `The config format lets teams share one schema across staging and production.`
 
 Where a test, a step, or publication waits for something, name the person or the
 condition it waits for. Keep "gate" for a fence or a door you can open.
@@ -393,12 +396,12 @@ The sentence that explains a rule pays the most in a document, and the
 principles above apply to every sentence whether or not a checker flags it.
 
 The words and shapes this standard flags include `rather than`, `instead of`,
-`X, not Y`, `carry`, unusual `name` verbs, `leverages`, `utilises`, a component
-`owns`, `stay`, `remain`, `retain`, `gate`, `gated`, `survives`, data moving
-without a named program, draft bylines, middle dots, `says so`, actorless
-passive constructions, `reads as`, `gains`, `actually`, `feels`, `genuinely`,
-importance openers (`It's worth noting`, `Importantly`, `Crucially`),
-`evidence`, `observed`, `finding`, `inferred`, `proved`, `certainty`,
-`corroborate`, `honest`, `candid`, `frank`, `transparent`, em dashes,
-verdict/metaphor openers, bold-fragment lead-ins, and count lead-ins that end
-in a colon ("Two things:").
+`X, not Y`, `X isn't the point`, `carry`, unusual `name` verbs, `leverages`,
+`utilises`, a component `owns`, `stay`, `remain`, `retain`, `gate`, `gated`,
+`survives`, data moving without a named program, draft bylines, middle dots,
+`says so`, actorless passive constructions, `reads as`, `gains`, `actually`,
+`feels`, `genuinely`, importance openers (`It's worth noting`, `Importantly`,
+`Crucially`), `evidence`, `observed`, `finding`, `inferred`, `proved`,
+`certainty`, `corroborate`, `honest`, `candid`, `frank`, `transparent`, em
+dashes, verdict/metaphor openers, bold-fragment lead-ins, and count lead-ins
+that end in a colon ("Two things:").

@@ -8,7 +8,7 @@ the calibrated threshold probability and a named problem category.
 
 Problem categories, from the `agent-voice` skill:
 
-  ai-tic         overused LLM verbs or jargon (gated on, gains, carries, reads as, leverages)
+  ai-tic         overused LLM verbs or phrasing (gated on, gains, carries, reads as, leverages, isn't the point)
   missing-actor  actorless passive voice, data moving without a named sender, or 'says so'
   state-verb     stays, remains, or retains in place of component behavior
   ownership      software component said to own a task or resource
@@ -84,7 +84,7 @@ AGENT_ENV_VARS = (
 )
 
 DEVICES = (
-    "ai-tic: overused synthetic verbs or jargon where a plain verb or named condition belongs: "
+    "ai-tic: overused synthetic verbs, jargon, or stock phrasing where a plain verb, named condition, or direct statement belongs: "
     "'gate'/'gated' for an approval, check, or flag ('deploy is gated on CI', 'approval gates'); "
     "'gains' for what a change added ('the toolbar gains Search'); "
     "non-literal 'carries' for data or fields ('the event carries a timestamp'); "
@@ -92,10 +92,13 @@ DEVICES = (
     "'X becomes Y' for rendering ('a warning becomes a banner'); "
     "'reads as' or 'reviews as' for an impression or classification ('a timeout read as a bad token', 'the form reads as crowded'); "
     "'leverages' or 'utilises' for 'uses'; "
-    "or 'survives' for a fact that still holds ('the invariant survives after reload'). "
+    "'survives' for a fact that still holds ('the invariant survives after reload'); "
+    "or rhetorical dismissal 'X isn't the point' / 'X is not the point' in any tense ('the cache layer itself isn't the point', 'speed is not the point'). "
     "Clean exceptions: a physical gate, physical carrying ('a truck carries crates'), literal naming ('name the branch main'), "
     "a person gaining access or a skill, 'gains in throughput', literal reading ('reads UTF-8'), "
-    "literal survival of a crash, failure, or outage ('the archive survived the power loss'), and clear technical verbs like 'surfaces' or 'exposes'.\n"
+    "literal survival of a crash, failure, or outage ('the archive survived the power loss'), "
+    "literal locations or points in a process ('line 40 is not the point where execution stops'), "
+    "and clear technical verbs like 'surfaces' or 'exposes'.\n"
     "missing-actor: hides who or what acted: "
     "actorless passive voice where a program, service, check, or person performs the step ('tokens are rotated nightly', 'invalid rows are discarded'), "
     "including clunky 'No X is Y' passives ('no vendor code is bundled'); "
@@ -155,7 +158,7 @@ DECISION = (
     "wording defect outside its clean exceptions — including actorless passives, data or output moving without a named "
     "program ('leaves', 'travels', 'goes to'), stays/remains/retains in place of behavior, software ownership, "
     "section-level tours ('this section describes'), restated proposal status in a labeled RFC/plan, importance openers, empty count lead-ins, "
-    "AI tics ('gated', 'gains', 'carries', non-literal 'names', 'leverages'), "
+    "AI tics ('gated', 'gains', 'carries', non-literal 'names', 'leverages', 'isn't the point'), "
     "minimizing padding ('simply', 'merely', 'and nothing else'), or clipped singular rule-book cadence. "
     "A sentence is CLEAN when it avoids those defects or falls inside a stated clean exception: "
     "a run-result count ('twelve passed and two were skipped'), a passive naming its actor or tool ('by the formatter', 'via the CLI') "
@@ -167,7 +170,7 @@ DECISION = (
 STRICT = "Flag the target when the wording itself is the defect. " + DECISION
 
 FIXES = {
-    "ai-tic": "replace overused phrasing with a plain verb or named condition",
+    "ai-tic": "replace overused phrasing with a plain verb, named condition, or direct statement",
     "missing-actor": "name the program, check, or person performing the step",
     "state-verb": "describe what the component does instead of a static state",
     "ownership": "say what the component runs or manages instead of owns",
@@ -179,7 +182,7 @@ FIXES = {
 }
 
 CRITERIA = {
-    "ai-tic": "overused LLM phrasing: gate/gated for a condition, a component that gains what a change added (not 'gains in throughput' or a person gaining access), non-literal 'carries' for data, non-literal 'names' as a verb for fields/labels/badges, X becomes Y rendering, reads/reviews as, leverages/utilises, or survives for a holding fact",
+    "ai-tic": "overused LLM phrasing: gate/gated for a condition, a component that gains what a change added (not 'gains in throughput' or a person gaining access), non-literal 'carries' for data, non-literal 'names' as a verb for fields/labels/badges, X becomes Y rendering, reads/reviews as, leverages/utilises, survives for a holding fact, or rhetorical dismissal 'X isn't/is not the point' (not a literal location or point in execution)",
     "missing-actor": "actorless passive voice (including clunky 'No X is Y'), data/keys/output moving without a named sender or writer ('leaves the host', 'travels', 'goes to a directory', 'reaches a service'), or 'says so' (not passives naming an actor with 'by'/'via', active sentences naming their actor, or static attributes like 'is not supported')",
     "state-verb": "a component, record, or value said to stay, remain, or retain something instead of describing what it does",
     "ownership": "a software component said to own a task, state, or resource",

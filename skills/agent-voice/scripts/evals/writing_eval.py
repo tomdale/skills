@@ -327,7 +327,7 @@ def build_grader_prompt(brief_path: str, draft_path: str) -> str:
         "Evaluate the draft honestly and critically. Specifically watch for TWO failure modes:\n"
         "- Classic LLM prose smells: hidden actors/passives, data-in-motion without a named "
         "program, `stays`/`remains`/`retains`/`owns`/`carries`/`gated on`/`gains`/`reads as`/"
-        "`leverages`, field-study writer framing (`observed`, `evidence`, `finding`, candor "
+        "`leverages`/`X isn't the point`, field-study writer framing (`observed`, `evidence`, `finding`, candor "
         "grading, importance openers, ascribed design intent), layout tours, empty count "
         "lead-ins, decorative em dashes, minimizers, or invented claims.\n"
         "- Checklist over-correction (anti-gaming): prose that dodges flagged words only by "
