@@ -89,10 +89,10 @@ Apply these formatting rules to drafted review comments:
   question they address.
 - Explain how the issue manifests:
   1. A short, plain-English description of the issue in 1-2 sentences.
-  2. A short prose segue (such as "For example:" or "Here is how that plays
-     out:") followed by a numbered step-by-step walkthrough of a concrete
-     example scenario that causes the issue to manifest, with concise
-     references to the specific code involved in each step.
+  2. A terse prose segue (such as "For example:") followed by a numbered
+     step-by-step walkthrough of a concrete example scenario that causes the
+     issue to manifest, with concise references to the specific code involved
+     in each step.
   3. Any remaining essential notes, qualifiers, suggestions, or questions in a
      paragraph or list below the walkthrough.
   Skip the walkthrough for purely clarifying questions or single-line comments
