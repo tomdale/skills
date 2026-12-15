@@ -14,6 +14,9 @@ skill-specific helpers next to the skill unless they are reused elsewhere.
   stacked layer
 - `commit-context.sh`: summarize repository instructions and changes before
   committing
+- `layout-check.ts`: run deterministic Chromium CDP geometry, typography, and
+  pixel-ink checks (`audit`, `inspect`, and `--selftest`) for `design-ui` and
+  `eradicate-ui-slop`
 - `task_add.js`: append a new task to `.agent/tasks.md`
 - `task_get.js`: print the first pending task
 - `task_complete.js`: mark the first pending task complete or blocked

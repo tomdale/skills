@@ -68,11 +68,12 @@ Lay out the content in rank order, starting from concept.md's layout if you have
 ### 4. Verify
 
 1. **Render** in the target surface, in each theme it supports and at each width it is used at, with typical and extreme content. Screenshot each. For a small change, cover only what it affects, and compare against your step 1 screenshots to catch regressions.
-2. **Squint** at each screenshot. The eye should land on the top-ranked fact first and then follow the ranking; where it doesn't, fix position and size before adding emphasis.
-3. **Exercise** it: tab through every control, read the accessibility tree for names and roles, trigger each state, and check that every number, status and promise on the screen matches real product behaviour.
-4. **Run reference checks** from any docs you loaded.
-5. **Remove slop** with eradicate-ui-slop's build procedure on the source and screenshots.
-6. **Repeat** until these checks pass and further changes would only be taste.
+2. **Check layout geometry** on rendered HTML files or live URLs with `node <this skill's directory>/../../scripts/layout-check.ts audit <file|url> --viewports <widths>` (pass `--theme light` or `--theme dark` per supported theme, and `--root <selector>` to scope to a changed region). The checker measures alignment rails, sibling control heights and gaps, horizontal peer wrapping, icon-to-text and mixed-font cap-height alignment, heading and label proximity, concentric border radii, symmetric card padding, silent text clipping, and control pixel-ink centering. Run the same script with `inspect <file|url> <selector>` (`node <this skill's directory>/../../scripts/layout-check.ts inspect <file|url> <selector>`) to read one element's box model, neighbor gaps, and ink margins. Fix the underlying CSS layout or typography rule for each real defect; avoid negative-margin or 1px-offset patches, and note any intentional exception in your report.
+3. **Squint** at each screenshot. The eye should land on the top-ranked fact first and then follow the ranking; where it doesn't, fix position and size before adding emphasis.
+4. **Exercise** it: tab through every control, read the accessibility tree for names and roles, trigger each state, and check that every number, status and promise on the screen matches real product behaviour.
+5. **Run reference checks** from any docs you loaded.
+6. **Remove slop** with eradicate-ui-slop's build procedure on the source and screenshots.
+7. **Repeat** until these checks pass and further changes would only be taste.
 
 ### 5. Report
 
