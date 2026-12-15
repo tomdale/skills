@@ -115,6 +115,11 @@ none, so agents run them once every layer has a PR, except in unattended
 automation such as CI. Users who prefer the CLI create PRs themselves in
 `gh stack submit`'s interactive editor in their own terminal.
 
+Watching: after publishing or pushing open stack layers, subscribe to check
+failures, completed checks, merge conflicts, reviews, comments, and state
+changes with the harness's pull request watch tool when available, so CI
+failures and review feedback wake the session automatically.
+
 Titles and descriptions: load and follow `$tdx:write-pr` (using `--base <base>`
 with `branch-context.sh`) and draft titles and descriptions with the
 prose-writing model when available. GitHub's stack UI shows each PR's stack
