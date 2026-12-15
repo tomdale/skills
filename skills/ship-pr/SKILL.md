@@ -66,12 +66,10 @@ of the default `gh pr` browser commands below.
      `gh pr create --web` succeeds, treat the browser handoff as complete (do
      not poll for a PR URL, since the user submits the browser form
      asynchronously).
-9. **Watch the PR:** after publishing a new PR or pushing commits to an open
-   PR, when the harness provides a pull request watch tool, subscribe to check
-   failures, completed checks, merge conflicts, reviews, comments, and state
-   changes so the session wakes automatically to handle failures or feedback.
-   Skip watching when the user asks not to monitor the PR or after a browser
-   handoff where no PR URL exists yet.
+9. **Watch the PR:** after publishing or pushing to an open PR, arm the
+   harness's pull request watch tool (when available and not declined by the
+   user) for check failures, completed checks, conflicts, reviews, comments,
+   and state changes. Skip after a browser handoff without a PR URL.
 
 ## Core commands
 

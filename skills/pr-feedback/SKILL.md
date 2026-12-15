@@ -263,14 +263,8 @@ event, the count of inline and file-level comments included, whether a review
 body was submitted, and the outcome of every finding by slug: posted, skipped,
 or withdrawn.
 
-After submitting a review on an open PR (not `PENDING`), when the harness
-provides a pull request watch tool and the user did not ask to skip monitoring,
-subscribe to follow-up activity on the PR:
-
-- For any review that does not approve (`COMMENT` or `REQUEST_CHANGES`), always
-  watch re-review events (new commits, author replies, and review requests) and
-  PR state changes so the session reacts quickly when the author addresses
-  findings or asks follow-up questions.
-- For `APPROVE`, watch only re-review events (enabling auto-archive on close
-  and timeout when supported so merging or closing finishes the session without
-  waking it).
+After submitting a review on an open PR (not `PENDING`), arm the harness's pull
+request watch tool when available and not declined: watch re-review events and
+state changes for non-approval reviews (`COMMENT`, `REQUEST_CHANGES`) to react
+quickly to author fixes or questions, and watch only re-review events for
+`APPROVE` (with auto-archive on close/timeout when supported).

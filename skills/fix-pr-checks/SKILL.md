@@ -18,11 +18,8 @@ test output.
 4. Group failures by root cause.
 5. Fix the underlying issue locally.
 6. Re-run the closest local verification you can.
-7. Push the fix (or trigger a rerun when authorized) and monitor the open PR:
-   when the harness provides a pull request watch tool, subscribe to check
-   failures, completed checks, merge conflicts, reviews, comments, and state
-   changes so the session wakes automatically on new failures or settlement.
-   When no pull request watch tool is available, re-check PR status directly.
+7. Push the fix (or trigger an authorized rerun) and arm the harness's pull
+   request watch tool if available; otherwise re-check PR status.
 
 ## Core Commands
 
@@ -64,13 +61,12 @@ gh run view <run-id> --json jobs
   have not finished, and builds configured with `ignoreBuildErrors` as
   unverified—a green summary does not prove changed code passed a check that
   did not run.
-- Prefer the harness's pull request watch tool over shell polling or asking the
-  user to check back on CI. Avoid unbounded shell `sleep` loops; when no pull
-  request watch tool is available, check archive state first and use a bounded
-  wait (`gh pr checks --watch` with a timeout or targeted status reads).
-- When an unrelated upstream PR blocks CI (such as a `main` fix PR needed
-  before rebasing), offer to watch that PR for merge when the harness supports
-  PR watches.
+- Use the harness's pull request watch tool (check failures, completed checks,
+  conflicts, reviews, comments, and state changes) over polling or asking the
+  user to check back, and offer to watch blocking upstream PRs (such as a
+  `main` fix) for merge. Without a watch tool, avoid unbounded `sleep` loops;
+  check archive state first and use a bounded wait (`gh pr checks --watch` with
+  a timeout or targeted status reads).
 - If the failure is infra-only or permission-related, say so quickly alongside
   the exact failing job and error.
 
