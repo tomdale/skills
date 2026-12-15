@@ -51,6 +51,10 @@ gh run view <run-id> --json jobs
 
 - Group failing checks before treating them as independent, and fix a shared
   root cause before chasing individual symptoms.
+- When a CI failure exposes a conflict with an existing shared contract or
+  test, align both sides (choose a distinct contract for the PR or update all
+  callers intentionally) so shared registrations and callers match, then
+  re-verify the affected invariants.
 - Map remote failures to local commands whenever possible before editing.
 - Treat `skipped` jobs, `startup_failure` runs, non-required test jobs that
   have not finished, and builds configured with `ignoreBuildErrors` as

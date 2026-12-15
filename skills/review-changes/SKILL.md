@@ -20,9 +20,10 @@ exact content and get explicit approval before publishing anything externally.
 1. Pin the base commit SHA (defaulting to the merge base with the repository's
    default branch) and capture one immutable snapshot of the intended tracked
    and untracked changes so mid-review edits cannot hide behind unchanged SHAs.
-2. Read repository instructions (`AGENTS.md`, `CLAUDE.md`, package guides), the
-   full diff, nearby callers, and lockfile-pinned dependency source where
-   changes cross package boundaries.
+2. Read repository instructions (`AGENTS.md`, `CLAUDE.md`, nested package
+   guides, and local skills under touched packages such as
+   `<package>/.agents/skills/`), the full diff, nearby callers, and
+   lockfile-pinned dependency source where changes cross package boundaries.
 3. Give each worker that runs commands its own disposable worktree initialized
    from the snapshot, and delete it afterward. Keep static passes read-only.
 
@@ -47,7 +48,10 @@ summaries, design rationale, prior conclusions, and reported test results.
   confirm secrets stay out of logs, errors, tests, and fixtures.
 - **Tests and validation** (dedicated disposable worktree): check that tests
   assert user-visible or contract-level outcomes, including negative and
-  failure paths. Whenever the diff adds or modifies tests for a fix or behavior
+  failure paths. When a change adds CLI or user-facing modes, confirm tests
+  cover non-interactive mode without machine-format flags (such as without
+  `--json`) and assert rendered human output for any partial, unchanged, or
+  canceled states the command supports. Whenever the diff adds or modifies tests for a fix or behavior
   change, run those tests on the reviewed snapshot first to confirm they pass,
   identify the assertion that should distinguish the fix, then revert only
   production hunks to base while keeping test hunks intact (even in shared
@@ -59,9 +63,10 @@ summaries, design rationale, prior conclusions, and reported test results.
   skips, and tests pinning private details or exact prompt phrasing.
 - **Design and scope:** evaluate architecture and design fit (applying
   `review-architecture` when installed), readability and house conventions
-  grounded in local precedent, durable documentation, diff proportionality,
-  unintended lockfile or generated churn, and missing repository-required
-  artifacts.
+  grounded in the closest modern peer implementation in the same package, reuse
+  of shared utilities before adding local helpers, durable documentation, diff
+  proportionality, unintended lockfile or generated churn, and missing
+  repository-required artifacts.
 - **Specialists (only when touched):** `review-migrations`, `review-security`,
   `verifying-motion`, `eradicate-ui-slop`, `tui-development`, and `voicecheck`
   (from `agent-voice` when installed and configured) on docs, comments, help
@@ -83,13 +88,19 @@ making a shipping recommendation.
    complete or clean.
 2. Compare current `HEAD` and working content against the original snapshot; if
    anything changed mid-review, re-run affected passes on the delta or scope
-   the verdict explicitly to the original snapshot.
-3. Deduplicate findings, note independent multi-worker agreement, require every
-   surviving finding to trace to the diff and a real caller or contract, and
-   drop speculative or no-precedent complaints.
+   the verdict explicitly to the original snapshot. Close a candidate issue as
+   resolved by a later commit only after tracing or running the underlying
+   mechanism, never from a diff skim alone.
+3. Deduplicate identical issues while keeping each distinct failure mode as its
+   own item, note independent multi-worker agreement, require every reported
+   issue to trace to the diff and a real caller or contract, and drop
+   speculative or no-precedent complaints.
 4. Rank findings `High` (blocks shipping), `Medium`, `Low`, and map severities
-   strictly onto user-stated shipping conditions (ask when a reviewer's label
-   conflicts with its recommendation).
+   strictly onto user-stated shipping conditions and repository requirements
+   (ask when a reviewer's label conflicts with its recommendation). Rank any
+   violation of an explicit repository `MUST`/`NEVER` standard or hard contract
+   at least `Medium`, and `High` when it affects safety, consent, secrets, or
+   exit codes.
 5. Report pinned base SHA, snapshot identity and any drift, passes and
    reviewers run, clean passes, revert-check and command results, unverified
    surfaces with blockers, and ranked findings (`priority`, `path:line`,
@@ -98,4 +109,11 @@ making a shipping recommendation.
 6. Propose one disposition per `High` and `Medium` finding: apply local edits
    after user approval, publish via `pr-feedback` (when installed, or after
    showing exact content and getting explicit approval), or record an explicit
-   deferral. Say plainly when clean without inventing nits.
+   deferral. List any unaddressed `Low` items explicitly as deferred. When
+   applying fixes for sanitization, secret redaction, or fail-closed parsing,
+   enforce the invariant at the shared boundary or sweep every sibling sink and
+   decoder. After a substantial fix pass (touching shared helpers, changing
+   contracts, or editing several hundred lines) or a CI workaround that
+   modifies a reviewed fix, run a targeted fresh-context review on that delta
+   before shipping or marking a PR ready. Say plainly when clean without
+   inventing nits.
