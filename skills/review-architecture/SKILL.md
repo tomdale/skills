@@ -16,8 +16,8 @@ Judge whether a change takes the right approach and sits at the right boundary
 before judging its lines. For a change review, read the full diff, nearby
 callers, recent `git log -n 15 --oneline` on the touched directories,
 subsystem `README` or architecture docs, linked specs, and neighboring
-services or SDKs in the same domain. Separate the underlying problem from the
-proposed solution: treat a ticket's suggested remediation and the author's
+services or SDKs in the same domain. Separate the underlying problem from the proposed solution: treat a ticket's
+suggested remediation, a draft spec's proposed mechanism, and the author's
 rationale as hypotheses to test against the codebase, and verify safety claims
 directly in code. For an unchanged subsystem, pin one revision and trace its
 entry points, modules, and consumers.
@@ -32,24 +32,30 @@ outweighs local polish:
    leak an internal implementation detail into a customer-facing or
    cross-service contract (for example, checking a customer-team permission for
    an internal runtime detail owned by another team).
-2. **Workaround glue:** inspect every added adapter, special-case guard,
+2. **Mechanism-to-job fit:** check whether the change adds operational runtime
+   infrastructure (mutable tables, CRUD endpoints, secondary indexes, deletion
+   cascades, or event-time reducers) solely to feed offline analytics, metrics,
+   or reporting with zero runtime readers, when append-only events or an
+   existing telemetry pipeline fit the job directly without expanding
+   operational blast radius.
+3. **Workaround glue:** inspect every added adapter, special-case guard,
    core-type widening, permission bridge, or fallback path. Awkward glue often
    signals that the fix lives at the wrong layer; compare it against solving
    the root problem at the canonical boundary, even when that diverges from a
-   ticket's suggested remediation.
-3. **Premature contracts and migration debt:** check whether the change exposes
+   ticket's or draft spec's suggested remediation.
+4. **Premature contracts and migration debt:** check whether the change exposes
    or persists a public API, schema, storage format, or product primitive
    before the underlying model is settled, locking in migration work that an
    existing or managed abstraction avoids.
-4. **Existing primitives and cross-repo reuse:** check whether the change
+5. **Existing primitives and cross-repo reuse:** check whether the change
    reimplements a native tool, standard primitive, published SDK, or shared
    backend type discriminator that already exists or should be shared across
    repositories.
-5. **Recent-intent alignment:** compare the change against recent commits in
+6. **Recent-intent alignment:** compare the change against recent commits in
    `git log` on the touched directories. When the diff undoes, bypasses, or
    works around a recent deliberate contract, surface the trade-off explicitly
    so the team decides consciously.
-6. **Native artifacts:** for prompts, scripts, configs, and docs, confirm that
+7. **Native artifacts:** for prompts, scripts, configs, and docs, confirm that
    the artifact is written directly for the current system without translated
    or patched-over migration instructions.
 
@@ -107,7 +113,10 @@ Boundaries first, then Code Shape). For each finding, state:
   tests it removes, what changing it costs, and any real constraint that could
   justify the current shape.
 
-Exclude line-level runtime edge cases (null handling, concurrency races,
-off-by-ones, test flakes), which belong to correctness review, and omit vague
-discomfort lacking a concrete alternative. If the approach and design are
-tight, say so plainly.
+When several separate problems (such as unused indexes, fragile reducers, lost
+history, and expanded deletion blast radius) share one root cause in the chosen
+storage or transport design, combine them into one top-level approach finding. Exclude
+line-level runtime edge cases (null handling, concurrency races, off-by-ones,
+test flakes), which belong to correctness review, and omit vague discomfort
+lacking a concrete alternative. If the approach and design are tight, say so
+plainly.

@@ -109,7 +109,9 @@ making a shipping recommendation.
 3. Deduplicate identical issues while keeping each distinct failure mode as its
    own item, note independent multi-worker agreement, require every reported
    issue to trace to the diff and a real caller or contract, and drop
-   speculative or no-precedent complaints.
+   speculative or no-precedent complaints. Check whether two or more issues
+   across passes share one root cause in the chosen approach, and elevate that
+   shared cause above its individual symptoms.
 4. Rank findings `High` (blocks shipping), `Medium`, `Low`, and map severities
    strictly onto user-stated shipping conditions and repository requirements
    (ask when a reviewer's label conflicts with its recommendation). Rank any

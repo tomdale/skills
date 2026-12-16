@@ -19,7 +19,10 @@ the review.
    repository, `baseRefOid`, `headRefOid`, fork status (`isCrossRepository`),
    and archived status (`gh repo view <base-repo> --json isArchived`).
 2. Read existing PR reviews, review threads, and comments before reading code
-   so you do not repeat answered questions or reopen settled decisions.
+   so you do not repeat answered questions or reopen settled decisions. Treat
+   an unresolved premise or scope question from a reviewer or system owner as a
+   cue to evaluate that premise rigorously, because leaving it untested misses
+   core architectural risks.
 3. Read the PR description, linked issue or ticket, repository instructions
    (`AGENTS.md`, `CLAUDE.md`), subsystem `README` or architecture docs, linked
    design specs, `git log -n 15 --oneline` on the touched directories, and the
@@ -73,11 +76,14 @@ Scale review depth to the PR's size and risk:
   families across passes:
   - **Approach, boundaries, and architecture:** evaluate whether this is the
     right approach, service or product boundary, primitive, and code shape
-    (applying `review-architecture` when installed). Give this worker the
-    problem statement, linked specs or subsystem docs, recent `git log` on
-    touched directories, and the maturity classification. Scope this pass
-    strictly to approach, boundaries, and design, leaving line-level runtime
-    edge cases and test nits to the correctness pass.
+    (applying `review-architecture` when installed). Run this pass in its own
+    fresh-context worker alongside the correctness pass, keeping it separate
+    from the orchestrator so the author's framing does not anchor the boundary
+    review. Give this worker the problem statement, linked specs or subsystem
+    docs, recent `git log` on touched directories, and the maturity
+    classification. Scope this pass strictly to approach, boundaries, and
+    design, leaving line-level runtime edge cases and test nits to the
+    correctness pass.
   - **Correctness, edge cases, and tests:** trace real callers, failure paths,
     contracts, and test quality. Omit the PR author's prose summary from this
     brief so the reviewer verifies behavior directly from code and linked
@@ -112,6 +118,10 @@ disclose that fresh-context review did not run.
   internals, misplacing service ownership, or locking in migration debt.
   Default uncertain design trade-offs where external constraints could justify
   the author's choice to `question` or `non_blocking`.
+- Inspect all pass outputs together before writing the brief: when several
+  issues (such as unused indexes, fragile retry logic, lost history, and added
+  deletion blast radius) stem from one design choice, report that design choice
+  at the top as a `review_body` issue.
 
 ## Blocking Issue Verification
 
