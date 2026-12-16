@@ -1,25 +1,61 @@
 ---
 name: review-architecture
 description: >
-  Zoom out to judge the software architecture and code design of a change or
-  subsystem: what to delete, where a fix belongs, what duplicates existing
-  machinery, what types should enforce, and how failures play out end to end.
-  Use when code works in parts yet the overall design is fragmented,
-  overbuilt, or mismatched with the codebase (not for UI or visual design; use
-  design-ui or eradicate-ui-slop).
+  Zoom out to judge the approach, product and service boundaries, and code
+  design of a change or subsystem: whether it lives in the right service, hides
+  workarounds for a wrong layer, locks in migration debt, duplicates existing
+  primitives, or breaks recent intent. Use when evaluating a PR or local change
+  or when code works in parts yet the overall design is fragmented, overbuilt,
+  or mismatched with the codebase (not for UI or visual design; use design-ui
+  or eradicate-ui-slop).
 ---
 
 # Review Architecture
 
-Judge the shape of a change or subsystem before its lines: what it adds that
-the codebase already had, where each fix should live, and what invariants the
-type system should hold. For a change review, read the full diff and nearby
-callers cold without author rationale. For an unchanged subsystem, pin one
-revision and trace its entry points, modules, and consumers.
+Judge whether a change takes the right approach and sits at the right boundary
+before judging its lines. For a change review, read the full diff, nearby
+callers, recent `git log -n 15 --oneline` on the touched directories,
+subsystem `README` or architecture docs, linked specs, and neighboring
+services or SDKs in the same domain. Separate the underlying problem from the
+proposed solution: treat a ticket's suggested remediation and the author's
+rationale as hypotheses to test against the codebase, and verify safety claims
+directly in code. For an unchanged subsystem, pin one revision and trace its
+entry points, modules, and consumers.
 
-## What to Check
+## Direction and Boundaries
 
-1. **Subtract first.** For each new guard, recheck, wrapper, option, or export,
+Evaluate these checks before local code shape, because a wrong boundary
+outweighs local polish:
+
+1. **Product and service ownership:** confirm that the endpoint, permission,
+   state, or behavior belongs in this service or package. Flag changes that
+   leak an internal implementation detail into a customer-facing or
+   cross-service contract (for example, checking a customer-team permission for
+   an internal runtime detail owned by another team).
+2. **Workaround glue:** inspect every added adapter, special-case guard,
+   core-type widening, permission bridge, or fallback path. Awkward glue often
+   signals that the fix lives at the wrong layer; compare it against solving
+   the root problem at the canonical boundary, even when that diverges from a
+   ticket's suggested remediation.
+3. **Premature contracts and migration debt:** check whether the change exposes
+   or persists a public API, schema, storage format, or product primitive
+   before the underlying model is settled, locking in migration work that an
+   existing or managed abstraction avoids.
+4. **Existing primitives and cross-repo reuse:** check whether the change
+   reimplements a native tool, standard primitive, published SDK, or shared
+   backend type discriminator that already exists or should be shared across
+   repositories.
+5. **Recent-intent alignment:** compare the change against recent commits in
+   `git log` on the touched directories. When the diff undoes, bypasses, or
+   works around a recent deliberate contract, surface the trade-off explicitly
+   so the team decides consciously.
+6. **Native artifacts:** for prompts, scripts, configs, and docs, confirm that
+   the artifact is written directly for the current system without translated
+   or patched-over migration instructions.
+
+## Code Shape
+
+1. **Subtract first:** for each new guard, recheck, wrapper, option, or export,
    find the code that already enforces the same rule or the caller that needs
    it. If a later step re-reads the same input before acting, the earlier check
    can go; if nothing imports an export, so can the export. Name what the
@@ -28,32 +64,32 @@ revision and trace its entry points, modules, and consumers.
    proof of a production consumer, and confirm whether a shape ever deployed or
    wrote durable or in-flight data before keeping compatibility for it (using
    `cruft` consumer triage when installed).
-2. **Fix it where every caller gets it.** When a change guards one call site,
-   list the other callers of the function or table it guards. If they share the
-   bug, move the fix into that shared function or schema default (`createdAt:
-   now` repeated at every insert becomes a column default) so every caller gets
-   it automatically.
-3. **Reject second ways.** Check what the standard library, runtime, test
+2. **Fix at the shared boundary:** when a change guards one call site, list the
+   other callers of the function or table it guards. If they share the bug,
+   move the fix into that shared function or schema default (`createdAt: now`
+   repeated at every insert becomes a column default) so every caller gets it
+   automatically.
+3. **Reject second ways:** check what the standard library, runtime, test
    harness, tracing layer, and sibling modules already provide: a hand-written
    `5m ago` formatter beside `Intl.RelativeTimeFormat`, a raw `fetch` stub
    beside the configured network-mock library, a manual mock reset the test
    runner already performs, or an attribute the tracing layer already records.
    Match the shape of sibling definitions. When a new mechanism covers an older
-   one, migrate the old cases and delete the old mechanism rather than carving
-   out an exception that leaves two.
-4. **Make invariants structural.** A `typeof x.refresh === "function"` guard on
+   one, migrate the old cases and delete the old mechanism while avoiding an
+   exception that leaves both in place.
+4. **Make invariants structural:** a `typeof x.refresh === "function"` guard on
    a typed member, or casting to a loose record before reading `.stdout`,
    signals the type is wrong or discarded. Ask what discriminated union, schema
    constraint, default, or narrower export holds the rule so callers cannot
    break it.
-5. **Walk the failure and the operator.** Trace one real failure through every
-   layer the change touches. For example, a proxy that starts validating
-   content type turns upstream JSON errors into 502s, and a throw midway
-   through parallel writes leaves partial state unless the code validates all
-   inputs before writing. For new telemetry, ask how an operator will query it
-   in their existing tool rather than adding a parallel log format. Where a
-   feature covers only some inputs, check what users see across the rest and
-   prefer skipping the uncovered path over mixed results.
+5. **Trace failures and operators:** trace one real failure through every layer
+   the change touches. For example, a proxy that starts validating content type
+   turns upstream JSON errors into 502s, and code that throws midway through
+   parallel writes leaves partial state unless it validates all inputs before
+   writing. For new telemetry, ask how an operator will query it in their
+   existing tool without adding a parallel log format. Where a feature covers
+   only some inputs, check what users see across the rest and skip the
+   uncovered path to avoid mixed results.
 
 When installed, use `abstraction-boundaries` (Focus Questions) for helpers that
 repeatedly re-resolve the same ID, and `naming-code` for names that need a
@@ -61,13 +97,17 @@ paragraph to explain.
 
 ## Output
 
-Report up to 5 architectural findings, ranked by leverage. For each finding,
-state:
+Report up to 5 architectural findings, ranked by leverage (Direction and
+Boundaries first, then Code Shape). For each finding, state:
 
-- `path:line` and the modules involved;
-- what it costs a maintainer or caller;
-- a concrete replacement shape, the symbols and tests it deletes, and what that
-  deletion costs.
+- `path:line` (or the service and module boundary) and the modules involved;
+- what the current approach costs callers, operators, or maintainers (broken
+  contracts, wrong service ownership, migration debt, or maintenance trap);
+- a concrete replacement boundary, deletion, or simpler shape, the symbols and
+  tests it removes, what changing it costs, and any real constraint that could
+  justify the current shape.
 
-Omit line-level nits and vague discomfort lacking a simpler concrete
-alternative. If the design is already tight, say so plainly.
+Exclude line-level runtime edge cases (null handling, concurrency races,
+off-by-ones, test flakes), which belong to correctness review, and omit vague
+discomfort lacking a concrete alternative. If the approach and design are
+tight, say so plainly.

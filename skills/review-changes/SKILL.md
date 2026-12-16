@@ -22,23 +22,33 @@ exact content and get explicit approval before publishing anything externally.
    and untracked changes so mid-review edits cannot hide behind unchanged SHAs.
 2. Read repository instructions (`AGENTS.md`, `CLAUDE.md`, nested package
    guides, and local skills under touched packages such as
-   `<package>/.agents/skills/`), the full diff, nearby callers, and
-   lockfile-pinned dependency source where changes cross package boundaries.
+   `<package>/.agents/skills/`), subsystem `README` or architecture docs,
+   linked specs, `git log -n 15 --oneline` on touched directories, the full
+   diff, nearby callers, and lockfile-pinned dependency source where changes
+   cross package boundaries. Separate the underlying problem from any ticket's
+   suggested remediation so passes evaluate whether the chosen mechanism fits
+   the codebase.
 3. Give each worker that runs commands its own disposable worktree initialized
    from the snapshot, and delete it afterward. Keep static passes read-only.
 
 ## Passes
 
 Run all three core passes for every substantive implementation change (for
-documentation-only changes, run Design and scope plus prose checking), and add
-specialist passes only when the diff hits their surface. Run each active pass
-in its own fresh-context worker (in parallel when the harness allows),
-preferring different model families across passes and synthesizing in the
-strongest available model.
+documentation-only changes, run Approach and architecture plus prose checking),
+and add specialist passes only when the diff hits their surface. Run each
+active pass in its own fresh-context worker (in parallel when the harness
+allows), preferring different model families across passes and synthesizing in
+the strongest available model.
 
-Give every worker a blind brief: pinned base SHA, snapshot or worktree path,
-changed paths, user acceptance criteria, and repository guidance. Omit author
-summaries, design rationale, prior conclusions, and reported test results.
+Give the Correctness and Tests workers a blind brief: pinned base SHA, snapshot
+or worktree path, changed paths, user acceptance criteria, and repository
+guidance, omitting author summaries, design rationale, prior conclusions, and
+reported test results. Give the Approach and architecture worker the pinned
+base SHA, snapshot path, changed paths, user acceptance criteria, the
+underlying problem statement, repository and subsystem docs, and recent
+`git log` on touched directories, omitting the author's self-justification and
+reported test results, and explicitly authorize it to challenge a ticket's or
+prompt's suggested remediation.
 
 - **Correctness and contracts:** trace changed code into real callers and
   contracts. Compatibility is owed only to deployed shapes, durable data, or
@@ -61,12 +71,17 @@ summaries, design rationale, prior conclusions, and reported test results.
   revert check did not run (including a behavior fix with no added or updated
   tests). Flag boundary mocks replacing the layer under test, conditional CI
   skips, and tests pinning private details or exact prompt phrasing.
-- **Design and scope:** evaluate architecture and design fit (applying
-  `review-architecture` when installed), readability and house conventions
-  grounded in the closest modern peer implementation in the same package, reuse
-  of shared utilities before adding local helpers, durable documentation, diff
-  proportionality, unintended lockfile or generated churn, and missing
-  repository-required artifacts.
+- **Approach and architecture:** evaluate premise, boundaries, and design fit
+  (applying `review-architecture` when installed), readability and house
+  conventions grounded in the closest modern peer implementation in the same
+  package, reuse of shared utilities and SDKs before adding local helpers,
+  durable documentation, diff proportionality, unintended lockfile or generated
+  churn, and missing repository-required artifacts. Audit every added adapter,
+  permission bridge, core-type widening, or fallback path for workaround smell,
+  check `git log` for unacknowledged reversals of recent contracts, and verify
+  native cleanliness of prompts, scripts, and configs. Scope this pass to
+  approach, boundaries, and design, leaving line-level runtime bugs to
+  Correctness and contracts.
 - **Specialists (only when touched):** `review-migrations`, `review-security`,
   `verifying-motion`, `eradicate-ui-slop`, `tui-development`, and `voicecheck`
   (from `agent-voice` when installed and configured) on docs, comments, help
@@ -100,7 +115,12 @@ making a shipping recommendation.
    (ask when a reviewer's label conflicts with its recommendation). Rank any
    violation of an explicit repository `MUST`/`NEVER` standard or hard contract
    at least `Medium`, and `High` when it affects safety, consent, secrets, or
-   exit codes.
+   exit codes. Rank confirmed wrong product or service boundaries,
+   workaround-around-wrong-layer fixes, premature migration-locking contracts,
+   and unacknowledged reversals of recent contracts at least `Medium`, and
+   `High` when they break real callers or scopes, leak internal implementation
+   details into a customer or public contract, or place code in the wrong
+   service.
 5. Report pinned base SHA, snapshot identity and any drift, passes and
    reviewers run, clean passes, revert-check and command results, unverified
    surfaces with blockers, and ranked findings (`priority`, `path:line`,
@@ -109,7 +129,10 @@ making a shipping recommendation.
 6. Propose one disposition per `High` and `Medium` finding: apply local edits
    after user approval, publish via `pr-feedback` (when installed, or after
    showing exact content and getting explicit approval), or record an explicit
-   deferral. List any unaddressed `Low` items explicitly as deferred. When
+   deferral. When a `High` or `Medium` architectural finding contradicts a
+   ticket's or prompt's suggested remediation, pause and present the boundary
+   trade-off to the user before shipping. List any unaddressed `Low` items
+   explicitly as deferred. When
    applying fixes for sanitization, secret redaction, or fail-closed parsing,
    enforce the invariant at the shared boundary or sweep every sibling sink and
    decoder. After a substantial fix pass (touching shared helpers, changing

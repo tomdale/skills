@@ -19,9 +19,9 @@ approves the exact text, targets, and review event.
 ## Prepare
 
 1. When handed off from `review-pr`, use the canonical PR URL, base repository,
-   pinned `baseRefOid` and `headRefOid`, reviewer orientation, findings, and
-   verification records; otherwise look up the PR with `gh pr view`. Verify
-   the PR's current `headRefOid`, open state, and
+   pinned `baseRefOid` and `headRefOid`, reviewer orientation, maturity
+   classification, findings, and verification records; otherwise look up the PR
+   with `gh pr view`. Verify the PR's current `headRefOid`, open state, and
    `gh repo view <base-repo> --json isArchived`. Keep feedback local on
    archived repositories. When the current `headRefOid` differs from the
    reviewed one, recheck every finding's location against the current diff
@@ -38,8 +38,12 @@ approves the exact text, targets, and review event.
    posting. Split a note that covers unrelated concerns into separate
    findings, because the reviewer decides on each finding separately and each
    approved finding posts as its own comment.
-4. Order the findings blocking, then non-blocking, then questions, in diff
-   order within each group.
+4. Order the findings blocking, then non-blocking, then questions; put
+   `review_body` and cross-cutting approach or boundary findings first within
+   each group, followed by anchored findings in diff order. Honor the PR's
+   maturity classification before presenting findings: on pre-production,
+   flagged, or internal PRs, drop speculative micro-nits and collapse closely
+   related minor items unless the user explicitly asked for an exhaustive pass.
 
 Prepare and present every candidate finding. The reviewer decides on a finding
 after reading its four parts.
@@ -53,9 +57,12 @@ Complete each part of a finding before presenting it:
    here, and the relevant diff or code context. An interactive card that
    fetches code from an anchor displays the context itself; in chat, show the
    hunk or excerpt directly.
-2. **Explanation:** a numbered step-by-step trace of a concrete scenario in
-   which the issue manifests, citing the code path and lines at each step. For
-   a `question`, trace the code path that raises it.
+2. **Explanation:** for correctness or runtime findings, write a numbered
+   step-by-step trace of a concrete scenario in which the issue manifests,
+   citing the code path and lines at each step. For approach, boundary, or
+   architectural findings (and `question` items), trace the concrete boundary,
+   callers, docs, or recent commits that raise the issue and explain why the
+   alternative fits.
 3. **Analysis and assessment:**
    - disposition (`blocking`, `non_blocking`, or `question`) and origin
      (`introduced` by the PR, or `inherited` from pre-existing code);
@@ -87,16 +94,26 @@ Apply these formatting rules to drafted review comments:
   recapping inline comments, file comments, or earlier commits duplicates the
   threads below. Inline and file-level comments open directly with the issue or
   question they address.
-- Explain how the issue manifests:
-  1. A short, plain-English description of the issue in 1-2 sentences.
-  2. A terse prose segue (such as "For example:") followed by a numbered
-     step-by-step walkthrough of a concrete example scenario that causes the
-     issue to manifest, with concise references to the specific code involved
-     in each step.
-  3. Any remaining essential notes, qualifiers, suggestions, or questions in a
-     paragraph or list below the walkthrough.
-  Skip the walkthrough for purely clarifying questions or single-line comments
-  where no failure scenario applies.
+- Shape the comment to match the finding type:
+  - **Correctness and runtime comments:**
+    1. Open with a short, plain-English description of the issue in 1-2
+       sentences.
+    2. Follow with a terse prose segue (such as "For example:") and a numbered
+       step-by-step walkthrough of a concrete failure scenario, citing the
+       specific code involved in each step.
+    3. Place essential notes, qualifiers, suggestions, or questions in a
+       paragraph or list below the walkthrough.
+    Skip the walkthrough for purely clarifying questions or single-line
+    comments where no failure scenario applies.
+  - **Approach, boundary, and architectural comments (`review_body` or
+    anchored):**
+    1. Lead directly with the architectural ask or design observation in 1-2
+       sentences.
+    2. State the concrete impact (wrong service ownership, leaked internal
+       detail, broken callers or scopes, migration debt, or conflict with
+       recent commits) with links to the code, callers, or docs.
+    3. Propose the concrete alternative boundary or ask the clarifying question
+       about constraints, omitting a step-by-step runtime walkthrough.
 - Format file paths and symbol references as clickable Markdown links to the
   exact commit blob and line range, such as
   ``[`fn`](https://github.com/<org>/<repo>/blob/<sha>/<path>#L10-L20)``, to
@@ -136,11 +153,16 @@ from local review notes, a single-family review, or a stale head SHA, run the
 verifier before presenting the finding, in parallel with drafting the other
 findings:
 
-1. Instruct the verifier to try to disprove the claim against live callers,
-   inherited baseline behavior, and runtime paths (or with an isolated sandbox
-   reproduction when feasible).
-2. Drop a refuted finding, and reclassify as `non_blocking` a finding whose
-   severity or `introduced` origin fails verification.
+1. Instruct the verifier to try to disprove the claim: for correctness claims,
+   check live callers, inherited baseline behavior, and runtime paths (with an
+   isolated sandbox or worktree reproduction when feasible); for approach or
+   boundary claims, check whether real constraints (ACL, topology, callers, or
+   settled decisions) require the PR's shape, whether the proposed alternative
+   works against live callers and sibling services, and what concrete harm
+   merging as-is causes.
+2. Drop a refuted finding, and reclassify as `non_blocking` or `question` a
+   finding whose severity, `introduced` origin, or concrete architectural harm
+   fails verification.
 3. If the harness cannot run an agent from a different model family, present
    the finding with the verification outcome `unverified` and disclose the
    missing check.

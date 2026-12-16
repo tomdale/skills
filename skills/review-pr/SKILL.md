@@ -21,10 +21,24 @@ the review.
 2. Read existing PR reviews, review threads, and comments before reading code
    so you do not repeat answered questions or reopen settled decisions.
 3. Read the PR description, linked issue or ticket, repository instructions
-   (`AGENTS.md`, `CLAUDE.md`), and the complete diff. Summarize the PR's
-   contract and scope in a few lines; if the premise itself is broken, flag
-   that at the top before evaluating details.
-4. Classify PR trust and set up execution before going deep:
+   (`AGENTS.md`, `CLAUDE.md`), subsystem `README` or architecture docs, linked
+   design specs, `git log -n 15 --oneline` on the touched directories, and the
+   complete diff. Separate the underlying problem from the PR's chosen
+   approach, and summarize the contract and scope in a few lines; if the
+   premise or service boundary is broken, flag that at the top before
+   evaluating details.
+4. Classify the PR's maturity and blast radius so passes calibrate severity:
+   - **Pre-production, internal, test-only, or behind an off-by-default feature
+     flag:** focus on premise and boundary issues, real correctness bugs,
+     security, data loss, and explicit repository `MUST`/`NEVER` standards;
+     skip speculative edge-case nits. Judge maturity by what ships and who runs
+     it, because a package named "internal" can still publish a public
+     artifact.
+   - **Production, GA, public contract, or security/data-critical:** run full
+     depth on both approach and edge-case correctness. When a change fits both
+     categories (such as a security-critical change behind a feature flag),
+     this category takes precedence.
+5. Classify PR trust and set up execution before going deep:
    - **Trusted PRs** (same-repository branches where `isCrossRepository` is
      `false` in repositories the user works on, or PRs the user explicitly
      trusts for local execution): execute targeted tests, typechecks, and
@@ -50,22 +64,29 @@ the review.
 
 Scale review depth to the PR's size and risk:
 
-- **Small, focused PR:** run one fresh-context pass, plus targeted tests and
+- **Small, focused PR:** run one fresh-context pass structured in two parts,
+  evaluating approach and boundaries first (applying `review-architecture` when
+  installed) and correctness and tests second, plus targeted tests and
   typechecks on trusted PRs (or inside an isolated sandbox).
 - **Substantial PR:** run each applicable pass below in its own fresh-context
   worker (in parallel when the harness allows), preferring different model
   families across passes:
+  - **Approach, boundaries, and architecture:** evaluate whether this is the
+    right approach, service or product boundary, primitive, and code shape
+    (applying `review-architecture` when installed). Give this worker the
+    problem statement, linked specs or subsystem docs, recent `git log` on
+    touched directories, and the maturity classification. Scope this pass
+    strictly to approach, boundaries, and design, leaving line-level runtime
+    edge cases and test nits to the correctness pass.
   - **Correctness, edge cases, and tests:** trace real callers, failure paths,
     contracts, and test quality. Omit the PR author's prose summary from this
     brief so the reviewer verifies behavior directly from code and linked
-    requirements. On trusted PRs (or inside an isolated sandbox), run targeted
+    requirements, while passing the maturity classification to calibrate
+    severity. On trusted PRs (or inside an isolated sandbox), run targeted
     tests and typechecks for changed packages; for bug fixes or behavior
     changes with added or modified tests, run a revert check (temporarily
     revert production hunks while keeping test hunks to confirm the tests fail,
     then restore the worktree clean).
-  - **Design and scope:** check abstraction fit, duplicate mechanisms,
-    structural invariants, and scope proportionality (applying
-    `review-architecture` when installed).
   - **Specialists (only when touched):** check migrations, security boundaries,
     UI motion, UI craft, or TUI behavior (applying `review-migrations`,
     `review-security`, `verifying-motion`, `eradicate-ui-slop`, or
@@ -82,8 +103,15 @@ disclose that fresh-context review did not run.
   it.
 - Separate bugs `introduced` by the PR from `inherited` pre-existing code; flag
   inherited code only when the PR breaks it or relies on a broken invariant.
-- Avoid demanding refactors outside the PR's scope unless a simpler shape
-  removes a real bug or maintenance trap.
+- Apply the maturity classification before raising findings: on pre-production,
+  flagged, or internal changes, drop speculative edge cases and minor polish
+  nits unless they break real callers, lose data, introduce a security defect,
+  or violate an explicit repository `MUST`/`NEVER` standard.
+- Skip unrelated cleanup outside the PR's scope, while challenging the PR's
+  core approach or boundary whenever a cleaner boundary avoids leaking
+  internals, misplacing service ownership, or locking in migration debt.
+  Default uncertain design trade-offs where external constraints could justify
+  the author's choice to `question` or `non_blocking`.
 
 ## Blocking Issue Verification
 
@@ -92,13 +120,22 @@ with an independent fresh-context agent from a different model family than the
 agent that raised it.
 
 1. Give the verifier the pinned `baseRefOid`, `headRefOid`, candidate claim,
-   and code locations, and instruct it to try to disprove the claim by tracing
-   live callers, configs, guards, and inherited baseline behavior, and by
-   running a minimal reproduction test or trial fix (sequentially in the
-   dedicated review worktree on trusted PRs, restored clean afterward, or
-   inside an isolated sandbox on untrusted PRs).
-2. Drop refuted claims, and reclassify claims whose severity or PR-introduced
-   status fails verification as `non_blocking` findings.
+   and code locations, and instruct it to try to disprove the claim:
+   - **Correctness or security candidate:** trace live callers, configs,
+     guards, and inherited baseline behavior, and run a minimal reproduction
+     test or trial fix (sequentially in the dedicated review worktree on
+     trusted PRs, restored clean afterward, or inside an isolated sandbox on
+     untrusted PRs).
+   - **Approach or boundary candidate:** also give the verifier the
+     architectural context and proposed cleaner boundary, and instruct it to
+     check whether a real constraint (ACL, deployment topology, callers, or a
+     prior settled decision) requires the PR's shape, whether the proposed
+     alternative works against live callers, schemas, and sibling services, and
+     what concrete harm merging as-is causes (broken scopes or callers, leaked
+     internals, wrong service coupling, or migration lock-in).
+2. Drop refuted claims, and reclassify claims whose severity, `introduced`
+   origin, or concrete architectural harm fails verification as `non_blocking`
+   or `question`.
 3. Recommend `Request changes` only when at least one candidate blocking issue
    passes cross-family verification as blocking.
 4. If the harness cannot run an independent agent from a different model
@@ -110,12 +147,13 @@ agent that raised it.
 
 Present a concise review brief containing, in this order:
 
-- reviewer orientation: the PR's contract and scope in a few lines, with a
-  broken premise flagged first;
+- reviewer orientation: the PR's contract, scope, and maturity classification
+  in a few lines, with a broken premise or wrong boundary flagged first;
 - canonical PR link, pinned `baseRefOid` and `headRefOid`, and recommended
   disposition (`Approve`, `Comment`, or `Request changes`);
 - findings, one issue per finding, ordered blocking, then non-blocking, then
-  questions, in diff order within each group;
+  questions; put cross-cutting approach or boundary (`review_body`) findings
+  first within each group, followed by anchored findings in diff order;
 - executed checks, unverified surfaces with blockers, and clean passes.
 
 Give each finding:
@@ -140,8 +178,8 @@ stop after the brief. On an open PR in a non-archived repository, when
 card, continue directly into `pr-feedback` right after producing the brief
 unless the user asked for a brief only. Pass `pr-feedback` the canonical PR
 URL, base repository, pinned `baseRefOid` and `headRefOid`, reviewer
-orientation, every finding in brief order with all of its fields, and the
-cross-family verification record for each blocking finding. `pr-feedback` opens
+orientation, maturity classification, every finding in brief order with all of
+its fields, and the cross-family verification record for each blocking finding. `pr-feedback` opens
 the interactive review card with each finding's code context and drafted
 comment (or the review summary and event when there are zero findings); nothing
 posts to GitHub until the user approves, and the user can edit, discuss, skip,
