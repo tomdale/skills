@@ -17,10 +17,12 @@ before judging its lines. For a change review, read the full diff, nearby
 callers, recent `git log -n 15 --oneline` on the touched directories,
 subsystem `README` or architecture docs, linked specs, and neighboring
 services or SDKs in the same domain. Separate the underlying problem from the proposed solution: treat a ticket's
-suggested remediation, a draft spec's proposed mechanism, and the author's
-rationale as hypotheses to test against the codebase, and verify safety claims
-directly in code. For an unchanged subsystem, pin one revision and trace its
-entry points, modules, and consumers.
+suggested remediation, a draft spec's proposed mechanism, a prior merged PR
+cited as precedent or backport, and the author's stated rationale or failure
+mode as hypotheses to test against the codebase. Verify both safety claims and
+claimed failure modes directly in code, rather than assuming a cited failure can
+actually happen or that duplicating a prior mechanism is sound. For an unchanged
+subsystem, pin one revision and trace its entry points, modules, and consumers.
 
 ## Direction and Boundaries
 
@@ -31,18 +33,25 @@ outweighs local polish:
    state, or behavior belongs in this service or package. Flag changes that
    leak an internal implementation detail into a customer-facing or
    cross-service contract (for example, checking a customer-team permission for
-   an internal runtime detail owned by another team).
-2. **Mechanism-to-job fit:** check whether the change adds operational runtime
+   an internal runtime detail owned by another team). When one service adds a
+   pass-through endpoint or SDK method just to proxy a concern owned by another
+   service, ask whether the caller should talk to the owning service directly
+   instead of adding another hop and contract.
+2. **Mechanism-to-job fit:** check whether the mechanism fits the job without
+   disproportionate operational or maintenance cost. Flag operational runtime
    infrastructure (mutable tables, CRUD endpoints, secondary indexes, deletion
-   cascades, or event-time reducers) solely to feed offline analytics, metrics,
-   or reporting with zero runtime readers, when append-only events or an
-   existing telemetry pipeline fit the job directly without expanding
-   operational blast radius.
+   cascades, or event-time reducers) added solely to feed offline analytics or
+   reporting with zero runtime readers when append-only events or an existing
+   telemetry pipeline fit directly. Also flag growing hand-rolled parsers,
+   lexers, or heuristic state machines (especially when forked or accruing
+   iterative edge-case patches) where a real parser, structured boundary, or
+   single shared owner solves the job cleanly.
 3. **Workaround glue:** inspect every added adapter, special-case guard,
-   core-type widening, permission bridge, or fallback path. Awkward glue often
-   signals that the fix lives at the wrong layer; compare it against solving
-   the root problem at the canonical boundary, even when that diverges from a
-   ticket's or draft spec's suggested remediation.
+   tool- or feature-specific branch inside shared infrastructure, core-type
+   widening, permission bridge, or fallback path. Awkward glue often signals
+   that the fix lives at the wrong layer or lacks a generic interface; compare
+   it against solving the root problem at the canonical boundary, even when
+   that diverges from a ticket's or draft spec's suggested remediation.
 4. **Premature contracts and migration debt:** check whether the change exposes
    or persists a public API, schema, storage format, or product primitive
    before the underlying model is settled, locking in migration work that an
@@ -114,9 +123,10 @@ Boundaries first, then Code Shape). For each finding, state:
   justify the current shape.
 
 When several separate problems (such as unused indexes, fragile reducers, lost
-history, and expanded deletion blast radius) share one root cause in the chosen
-storage or transport design, combine them into one top-level approach finding. Exclude
-line-level runtime edge cases (null handling, concurrency races, off-by-ones,
-test flakes), which belong to correctness review, and omit vague discomfort
-lacking a concrete alternative. If the approach and design are tight, say so
-plainly.
+history, and expanded deletion blast radius, or repeated edge-case patches and
+bugs clustering in the same hand-rolled parser or forked module) share one root
+cause in the chosen storage, transport, or parsing design, combine them into
+one top-level approach finding. Exclude line-level runtime edge cases (null
+handling, concurrency races, off-by-ones, test flakes), which belong to
+correctness review, and omit vague discomfort lacking a concrete alternative.
+If the approach and design are tight, say so plainly.

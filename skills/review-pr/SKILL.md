@@ -112,16 +112,30 @@ disclose that fresh-context review did not run.
 - Apply the maturity classification before raising findings: on pre-production,
   flagged, or internal changes, drop speculative edge cases and minor polish
   nits unless they break real callers, lose data, introduce a security defect,
-  or violate an explicit repository `MUST`/`NEVER` standard.
+  or violate an explicit repository `MUST`/`NEVER` standard. Reserve `blocking`
+  for defects that break live production callers, lose data, open a security or
+  privacy hole, violate an explicit `MUST`/`NEVER` standard, or lock in wrong
+  service ownership or irreversible migration debt; on pre-production or
+  off-by-default flagged code, downgrade edge cases that meet none of those
+  blocking criteria to `non_blocking`.
 - Skip unrelated cleanup outside the PR's scope, while challenging the PR's
   core approach or boundary whenever a cleaner boundary avoids leaking
   internals, misplacing service ownership, or locking in migration debt.
   Default uncertain design trade-offs where external constraints could justify
-  the author's choice to `question` or `non_blocking`.
-- Inspect all pass outputs together before writing the brief: when several
-  issues (such as unused indexes, fragile retry logic, lost history, and added
-  deletion blast radius) stem from one design choice, report that design choice
-  at the top as a `review_body` issue.
+  the author's choice to `question` or `non_blocking`. Similarly, when a PR's
+  explicit goal is a deliberate policy or trade-off change that meets its
+  stated goal and trips none of the blocking criteria above, raise an
+  alternative design preference (such as splitting a permission into a new
+  resource) as a `question` or `non_blocking` rather than `blocking`.
+- Inspect all pass outputs and the PR's commit history together before writing
+  the brief. When several issues stem from one design choice, synthesize that
+  shared cause at the top as a `review_body` finding ahead of individual
+  edge-case fixes. Examples include unused indexes, fragile retry logic, lost
+  history, and added deletion blast radius from a mismatched store, or multiple
+  bugs clustering in the same hand-rolled parser, heuristic, or forked module
+  amid iterative patch-churn where fixing one edge case breaks another. Run the
+  same step-back check on re-review whenever fix commits introduce fresh
+  regressions of the same class.
 
 ## Blocking Issue Verification
 

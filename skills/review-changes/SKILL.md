@@ -77,11 +77,13 @@ prompt's suggested remediation.
   package, reuse of shared utilities and SDKs before adding local helpers,
   durable documentation, diff proportionality, unintended lockfile or generated
   churn, and missing repository-required artifacts. Audit every added adapter,
-  permission bridge, core-type widening, or fallback path for workaround smell,
-  check `git log` for unacknowledged reversals of recent contracts, and verify
-  native cleanliness of prompts, scripts, and configs. Scope this pass to
-  approach, boundaries, and design, leaving line-level runtime bugs to
-  Correctness and contracts.
+  tool- or feature-specific branch inside shared infrastructure, permission
+  bridge, core-type widening, or fallback path for workaround smell, treat
+  backports and cited failure modes as hypotheses to verify in code, check
+  `git log` for unacknowledged reversals of recent contracts, and verify native
+  cleanliness of prompts, scripts, and configs. Scope this pass to approach,
+  boundaries, and design, leaving line-level runtime bugs to Correctness and
+  contracts.
 - **Specialists (only when touched):** `review-migrations`, `review-security`,
   `verifying-motion`, `eradicate-ui-slop`, `tui-development`, and `voicecheck`
   (from `agent-voice` when installed and configured) on docs, comments, help
@@ -110,8 +112,10 @@ making a shipping recommendation.
    own item, note independent multi-worker agreement, require every reported
    issue to trace to the diff and a real caller or contract, and drop
    speculative or no-precedent complaints. Check whether two or more issues
-   across passes share one root cause in the chosen approach, and elevate that
-   shared cause above its individual symptoms.
+   across passes, or iterative fix commits that break adjacent edge cases in the
+   same hand-rolled parser, heuristic, or forked module, share one root cause in
+   the chosen approach, and elevate that shared cause above its individual
+   symptoms.
 4. Rank findings `High` (blocks shipping), `Medium`, `Low`, and map severities
    strictly onto user-stated shipping conditions and repository requirements
    (ask when a reviewer's label conflicts with its recommendation). Rank any
