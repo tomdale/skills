@@ -19,9 +19,10 @@ approves the exact text, targets, and review event.
 ## Prepare
 
 1. When handed off from `review-pr`, use the canonical PR URL, base repository,
-   pinned `baseRefOid` and `headRefOid`, reviewer orientation, maturity
-   classification, findings, and verification records; otherwise look up the PR
-   with `gh pr view`. Verify the PR's current `headRefOid`, open state, and
+   pinned `baseRefOid` and `headRefOid`, reviewer orientation, `reach`
+   classification, findings (with their five factual tags and coordinator
+   buckets), verdict rationale, and verification records; otherwise look up the
+   PR with `gh pr view`. Verify the PR's current `headRefOid`, open state, and
    `gh repo view <base-repo> --json isArchived`. Keep feedback local on
    archived repositories. When the current `headRefOid` differs from the
    reviewed one, recheck every finding's location against the current diff
@@ -37,13 +38,22 @@ approves the exact text, targets, and review event.
    `stale-cache-key`) and use that slug through discussion, revision, and
    posting. Split a note that covers unrelated concerns into separate
    findings, because the reviewer decides on each finding separately and each
-   approved finding posts as its own comment.
-4. Order the findings blocking, then non-blocking, then questions; put
-   `review_body` and cross-cutting approach or boundary findings first within
-   each group, followed by anchored findings in diff order. Honor the PR's
-   maturity classification before presenting findings: on pre-production,
-   flagged, or internal PRs, drop speculative micro-nits and collapse closely
-   related minor items unless the user explicitly asked for an exhaustive pass.
+   approved finding posts as its own comment. When findings come from local
+   review notes or `review-changes` (whose buckets are `fix_before_ship`,
+   `follow_up`, and `defer`), normalize each finding against `review-pr`'s
+   first-match bucket rules (`fix_before_merge`, `follow_up`, `question`)
+   before ordering, verification, or presentation, omitting `defer` items
+   unless the reviewer explicitly includes them.
+4. Order the findings `fix_before_merge`, then `follow_up`, then `question`;
+   put `review_body` and cross-cutting approach or boundary findings first
+   within each group, followed by anchored findings in diff order. When an
+   interactive review card expects `blocking`, `non_blocking`, or `question`,
+   map `fix_before_merge` to `blocking`, `follow_up` to `non_blocking`, and
+   `question` to `question`. Honor the PR's `reach` classification before
+   presenting findings: on `pre_prod` or `internal_or_test` PRs, drop minor
+   polish nits (`harm: minor` and `fix_later: easy`, except `kind:
+   rule_violation`) and collapse closely related minor items unless the user
+   explicitly asked for an exhaustive pass.
 
 Prepare and present every candidate finding. The reviewer decides on a finding
 after reading its four parts.
@@ -64,13 +74,17 @@ Complete each part of a finding before presenting it:
    callers, docs, or recent commits that raise the issue and explain why the
    alternative fits.
 3. **Analysis and assessment:**
-   - disposition (`blocking`, `non_blocking`, or `question`) and origin
-     (`introduced` by the PR, or `inherited` from pre-existing code);
-   - impact: why the issue matters, or why it is non-blocking or caveated;
+   - the five factual tags (`kind`, `harm`, `reach`, `fix_later`, `proof`),
+     coordinator bucket (`fix_before_merge`, `follow_up`, or `question`, mapped
+     to `blocking`/`non_blocking`/`question` when the card schema requires it),
+     and origin (`introduced` by the PR, or `inherited` from pre-existing
+     code);
+   - impact: why the issue matters (referencing its tags), or why it is a
+     follow-up or caveated;
    - verification: the method (`executed` or `static`), the command and its
-     result, the finder model, and for a blocking finding the independent
-     cross-family verifier model and outcome, `confirmed` or `unverified`
-     (see `Blocking Finding Verification`);
+     result, the finder model, and for a `fix_before_merge` finding the
+     independent cross-family verifier model and outcome, `confirmed` or
+     `unverified` (see `Fix-Before-Merge Verification`);
    - the suggested fix or trade-off.
 4. **Draft PR feedback:** the exact target and the GitHub-flavored Markdown
    comment body. A `line` target is an inline comment anchored to a diff line
@@ -143,32 +157,33 @@ Avoid:
 - Nitpicks unless they point at a real modeling or maintainability issue.
 - Rephrasing local environment workarounds as verification instructions.
 
-## Blocking Finding Verification
+## Fix-Before-Merge Verification
 
-Every blocking finding has a cross-family verification record for the current
-`headRefOid`: the model family that raised it, the independent fresh-context
-verifier from a different model family, and the outcome. A record handed off
-from `review-pr` for the same `headRefOid` is current. For a blocking finding
-from local review notes, a single-family review, or a stale head SHA, run the
-verifier before presenting the finding, in parallel with drafting the other
-findings:
+Every `fix_before_merge` finding has a cross-family verification record for the
+current `headRefOid`: the model family that raised it, the independent
+fresh-context verifier from a different model family, and the outcome. A record
+handed off from `review-pr` for the same `headRefOid` is current. For a
+`fix_before_merge` finding from local review notes, a single-family review, or a
+stale head SHA, run the verifier before presenting the finding, in parallel
+with drafting the other findings:
 
-1. Instruct the verifier to try to disprove the claim: for correctness claims,
-   check live callers, inherited baseline behavior, and runtime paths (with an
-   isolated sandbox or worktree reproduction when feasible); for approach or
+1. Instruct the verifier to try to disprove the claim or challenge its five
+   tags: for bug, security, or rule-violation claims, check live callers, repo
+   `MUST`/`NEVER` rules, inherited baseline behavior, and runtime paths (with
+   an isolated sandbox or worktree reproduction when feasible); for design or
    boundary claims, check whether real constraints (ACL, topology, callers, or
    settled decisions) require the PR's shape, whether the proposed alternative
-   works against live callers and sibling services, and what concrete harm
-   merging as-is causes.
-2. Drop a refuted finding, and reclassify as `non_blocking` or `question` a
-   finding whose severity, `introduced` origin, or concrete architectural harm
-   fails verification.
-3. If the harness cannot run an agent from a different model family, present
-   the finding with the verification outcome `unverified` and disclose the
-   missing check.
+   works against live callers and sibling services, and whether `fix_later` is
+   genuinely `hard_to_undo` or `costly` rather than `easy`.
+2. Drop a refuted finding, and reclassify as `follow_up` or `question` a
+   finding whose downgraded tags or `introduced` origin no longer meet the
+   `fix_before_merge` criteria.
+3. If the harness cannot run an agent from a different model family, keep the
+   finding in `fix_before_merge` with verification outcome `unverified` and
+   disclose the missing check.
 
-Verify a finding the same way when the reviewer changes it to `blocking`
-during the session.
+Verify a finding the same way when the reviewer elevates it to
+`fix_before_merge` (`blocking`) during the session.
 
 ## Present Findings
 
@@ -210,19 +225,27 @@ its own `review_body` finding. A review with zero findings, including a
 re-review `APPROVE`, consists of that single opening sentence and the review
 event.
 
-Recommend the review event from the findings the reviewer approved, starting
-from the `review-pr` disposition when one was handed off:
+Recommend one deterministic default review event from the approved findings and
+their tags, preserving the `review-pr` verdict unless the reviewer's decisions
+change the applicable findings:
 
-- `REQUEST_CHANGES` only when at least one approved finding is blocking and
-  every approved blocking finding has a `confirmed` cross-family verification
-  record for the current `headRefOid`.
-- `APPROVE` when the review found the PR ready to merge and no approved finding
-  is blocking.
-- `COMMENT` for every other submitted review, including one with an
-  `unverified` blocking finding.
+- `REQUEST_CHANGES` when at least one approved finding is `fix_before_merge`
+  and every approved `fix_before_merge` finding has a `confirmed` cross-family
+  verification record for the current `headRefOid`.
+- `COMMENT` when any approved `fix_before_merge` finding is `unverified`, or
+  when there are approved `follow_up` or `question` findings and no approved
+  `fix_before_merge` finding.
+- `APPROVE` when there are no approved `fix_before_merge`, `follow_up`, or
+  `question` findings.
 - `PENDING` to save the comments as a pending review on GitHub, which the
   reviewer finishes and submits there. Recommend it when the reviewer asks to
   finish in GitHub, or to hold a review until cross-family verification runs.
+
+As an explicit human reviewer override, note that `APPROVE` with comments or
+`COMMENT` can fit a high-trust team when every approved `fix_before_merge`
+finding is confirmed and has `fix_later: easy`, or when only `follow_up` or
+`question` items remain; do not suggest approving over `hard_to_undo` or live
+`security_or_data` findings.
 
 ## Post
 
@@ -234,7 +257,7 @@ only when the reviewer explicitly asks.
 2. Show the submission plan: the destination PR, the review event, every
    approved comment with its target, anchor, and exact body, the exact review
    body, and (for `REQUEST_CHANGES`) the finder and verifier model families
-   and verification summary for each blocking finding. Write to GitHub only
+   and verification summary for each `fix_before_merge` finding. Write to GitHub only
    after the reviewer explicitly approves that exact destination, event,
    comment set, anchors, and body. When a finalized review card shows the
    plan, the reviewer's approval in the card approves it. Post the event,

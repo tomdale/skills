@@ -113,7 +113,19 @@ paragraph to explain.
 ## Output
 
 Report up to 5 architectural findings, ranked by leverage (Direction and
-Boundaries first, then Code Shape). For each finding, state:
+Boundaries first, then Code Shape). Do not decide whether a finding should
+block merge; tag each finding with these factual fields so the coordinator can
+make the overall call:
+
+- `kind`: `design` or `question`
+- `harm`: `security_or_data`, `broken_behavior`, `tech_debt`, or `minor`
+- `reach`: `production` (includes code shipping in a public artifact even
+  behind a hidden command or flag), `pre_prod`, or `internal_or_test` (judge by
+  what ships and who runs it, not by package or repository name)
+- `fix_later`: `hard_to_undo`, `costly`, or `easy`
+- `proof`: `ran_code`, `verified_in_code`, `uncertain`, or `needs_author`
+
+For each finding, also state:
 
 - `path:line` (or the service and module boundary) and the modules involved;
 - what the current approach costs callers, operators, or maintainers (broken

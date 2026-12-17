@@ -30,17 +30,18 @@ the review.
    approach, and summarize the contract and scope in a few lines; if the
    premise or service boundary is broken, flag that at the top before
    evaluating details.
-4. Classify the PR's maturity and blast radius so passes calibrate severity:
-   - **Pre-production, internal, test-only, or behind an off-by-default feature
-     flag:** focus on premise and boundary issues, real correctness bugs,
-     security, data loss, and explicit repository `MUST`/`NEVER` standards;
-     skip speculative edge-case nits. Judge maturity by what ships and who runs
-     it, because a package named "internal" can still publish a public
-     artifact.
-   - **Production, GA, public contract, or security/data-critical:** run full
-     depth on both approach and edge-case correctness. When a change fits both
-     categories (such as a security-critical change behind a feature flag),
-     this category takes precedence.
+4. Classify the PR's reach so passes understand who is affected today (judge
+   by what ships and who runs it, because a package or repository named
+   "internal" can still publish a public artifact):
+   - **`production`:** live production callers, GA or public contracts, code
+     shipping in a public artifact (including hidden commands or flags shipped
+     in a public CLI or package), or security/data-critical code. Always run
+     full depth on both approach and edge-case correctness regardless of PR
+     size or worker count. This category takes precedence when a change fits
+     both `production` and `pre_prod`.
+   - **`pre_prod`:** unshipped pre-production code behind an off-by-default
+     server feature flag (not yet exposed in a public artifact).
+   - **`internal_or_test`:** internal tooling, developer scripts, or tests only.
 5. Classify PR trust and set up execution before going deep:
    - **Trusted PRs** (same-repository branches where `isCrossRepository` is
      `false` in repositories the user works on, or PRs the user explicitly
@@ -65,7 +66,28 @@ the review.
 
 ## Review Passes
 
-Scale review depth to the PR's size and risk:
+Scale worker count to the PR's size and risk (preserving full depth on both
+approach and edge-case correctness whenever `reach` is `production`). Individual
+passes report factual tags for each finding and leave bucket assignment and
+merge verdicts to the coordinator:
+
+- **`kind`:** `bug` (logic, runtime, or security bug), `rule_violation`
+  (explicit repository `MUST`/`NEVER` rule or hard CLI/wire/API contract),
+  `design` (service ownership, permission boundary, mechanism fit, migration
+  debt, duplication), or `question` (open trade-off or intent question).
+- **`harm`:** `security_or_data` (security, privacy, consent, or data loss),
+  `broken_behavior` (breaks real callers, scopes, exit codes, output contracts,
+  or core behavior), `tech_debt` (wrong-service coupling, migration lock-in,
+  churn trap, or avoidable duplication), or `minor` (small local polish).
+- **`reach`:** `production`, `pre_prod`, or `internal_or_test` (judged by what
+  ships and who runs it, not package or repository name).
+- **`fix_later`:** `hard_to_undo` (persisted data, schema, public API/CLI
+  contract, or security incident), `costly` (cross-service rewrite or breaking
+  change), or `easy` (localized follow-up patch).
+- **`proof`:** `ran_code` (reproduced by running code or tests),
+  `verified_in_code` (traced directly in code, docs, or history with a concrete
+  witness), `uncertain` (plausible static concern with edge uncertainty), or
+  `needs_author` (depends on constraints not visible in the repo).
 
 - **Small, focused PR:** run one fresh-context pass structured in two parts,
   evaluating approach and boundaries first (applying `review-architecture` when
@@ -80,19 +102,18 @@ Scale review depth to the PR's size and risk:
     fresh-context worker alongside the correctness pass, keeping it separate
     from the orchestrator so the author's framing does not anchor the boundary
     review. Give this worker the problem statement, linked specs or subsystem
-    docs, recent `git log` on touched directories, and the maturity
+    docs, recent `git log` on touched directories, and the reach
     classification. Scope this pass strictly to approach, boundaries, and
     design, leaving line-level runtime edge cases and test nits to the
     correctness pass.
   - **Correctness, edge cases, and tests:** trace real callers, failure paths,
     contracts, and test quality. Omit the PR author's prose summary from this
     brief so the reviewer verifies behavior directly from code and linked
-    requirements, while passing the maturity classification to calibrate
-    severity. On trusted PRs (or inside an isolated sandbox), run targeted
-    tests and typechecks for changed packages; for bug fixes or behavior
-    changes with added or modified tests, run a revert check (temporarily
-    revert production hunks while keeping test hunks to confirm the tests fail,
-    then restore the worktree clean).
+    requirements, while passing the reach classification. On trusted PRs (or
+    inside an isolated sandbox), run targeted tests and typechecks for changed
+    packages; for bug fixes or behavior changes with added or modified tests,
+    run a revert check (temporarily revert production hunks while keeping test
+    hunks to confirm the tests fail, then restore the worktree clean).
   - **Specialists (only when touched):** check migrations, security boundaries,
     UI motion, UI craft, or TUI behavior (applying `review-migrations`,
     `review-security`, `verifying-motion`, `eradicate-ui-slop`, or
@@ -103,95 +124,134 @@ Scale review depth to the PR's size and risk:
 Without worker support, run these passes sequentially in this session and
 disclose that fresh-context review did not run.
 
-## Calibration
+## Synthesize Findings and Overall Verdict
 
-- Trace every candidate bug into real callers or runtime paths before raising
-  it.
-- Separate bugs `introduced` by the PR from `inherited` pre-existing code; flag
-  inherited code only when the PR breaks it or relies on a broken invariant.
-- Apply the maturity classification before raising findings: on pre-production,
-  flagged, or internal changes, drop speculative edge cases and minor polish
-  nits unless they break real callers, lose data, introduce a security defect,
-  or violate an explicit repository `MUST`/`NEVER` standard. Reserve `blocking`
-  for defects that break live production callers, lose data, open a security or
-  privacy hole, violate an explicit `MUST`/`NEVER` standard, or lock in wrong
-  service ownership or irreversible migration debt; on pre-production or
-  off-by-default flagged code, downgrade edge cases that meet none of those
-  blocking criteria to `non_blocking`.
-- Skip unrelated cleanup outside the PR's scope, while challenging the PR's
-  core approach or boundary whenever a cleaner boundary avoids leaking
-  internals, misplacing service ownership, or locking in migration debt.
-  Default uncertain design trade-offs where external constraints could justify
-  the author's choice to `question` or `non_blocking`. Similarly, when a PR's
-  explicit goal is a deliberate policy or trade-off change that meets its
-  stated goal and trips none of the blocking criteria above, raise an
-  alternative design preference (such as splitting a permission into a new
-  resource) as a `question` or `non_blocking` rather than `blocking`.
-- Inspect all pass outputs and the PR's commit history together before writing
-  the brief. When several issues stem from one design choice, synthesize that
-  shared cause at the top as a `review_body` finding ahead of individual
-  edge-case fixes. Examples include unused indexes, fragile retry logic, lost
-  history, and added deletion blast radius from a mismatched store, or multiple
-  bugs clustering in the same hand-rolled parser, heuristic, or forked module
-  amid iterative patch-churn where fixing one edge case breaks another. Run the
-  same step-back check on re-review whenever fix commits introduce fresh
-  regressions of the same class.
+The coordinating agent collects all pass outputs and the PR's commit history,
+checks the five tags for consistency against the code, and makes the overall
+review call:
 
-## Blocking Issue Verification
+- Trace every candidate finding into real callers, docs, or runtime paths
+  before keeping it, and separate `introduced` issues from `inherited`
+  pre-existing code (keep `inherited` issues only when the PR breaks them or
+  relies on a broken invariant).
+- Skip unrelated cleanup outside the PR's scope. When a PR's explicit goal is a
+  deliberate policy or trade-off change that meets its stated goal and causes
+  no `security_or_data` harm, `rule_violation`, `broken_behavior` for callers,
+  or `hard_to_undo` lock-in, tag an alternative design preference as
+  `kind: question` or `kind: design` with `fix_later: easy` rather than
+  `broken_behavior`.
+- Synthesize cross-pass clusters first. When several findings stem from one
+  design choice, combine them into one top-level `review_body` `design` finding
+  ahead of individual edge-case fixes. Examples include unused indexes, fragile
+  retries, lost history, and added deletion blast radius from a mismatched
+  store, or multiple bugs clustering in the same hand-rolled parser, heuristic,
+  or forked module amid iterative patch-churn where fixing one edge case breaks
+  another. Run the same step-back check on re-review whenever fix commits
+  introduce fresh regressions of the same class.
+- Assign each finding to a coordinator bucket using first-match precedence (the
+  first matching rule wins, keeping bucket assignment separate from
+  cross-family verification status):
+  1. **Drop** if `harm: minor`, `fix_later: easy`, `kind` is not
+     `rule_violation`, and `reach` is `pre_prod` or `internal_or_test` (unless
+     the user asked for an exhaustive pass).
+  2. **`question`** if `kind: question` or `proof: needs_author`.
+  3. **`fix_before_merge`** if `proof` is `ran_code` or `verified_in_code` and
+     any of these hold:
+     - `harm: security_or_data` (regardless of `reach`),
+     - `fix_later: hard_to_undo` (persisted schema/data or public contract
+       lock-in),
+     - `kind: rule_violation` with `harm: broken_behavior` or
+       `security_or_data` (explicit repository `MUST`/`NEVER` rules or hard
+       CLI/wire/API contracts, even on `pre_prod` code),
+     - `harm: broken_behavior` with `reach: production` or `fix_later: costly`,
+     - `kind: design` with `fix_later: costly` (wrong service ownership, wrong
+       permission boundary, or forked/whack-a-mole mechanism that is expensive
+       to untangle post-merge), or
+     - multiple `broken_behavior` bugs in `pre_prod` code that show the change
+       is not ready yet.
+  4. **`follow_up`** for every remaining kept finding (including `kind: design`
+     with `fix_later: easy`, `kind: rule_violation` with `harm: minor`,
+     isolated `easy` `broken_behavior` bugs in `pre_prod` or
+     `internal_or_test` code, and `proof: uncertain` findings).
+- Choose one deterministic default overall verdict from the buckets and
+  verification records, then note any eligible high-trust override separately:
+  - Recommend **`Request changes`** when there is at least one
+    `fix_before_merge` finding and **every** `fix_before_merge` finding has a
+    `confirmed` cross-family verification record for `headRefOid`.
+  - Recommend **`Comment`** when any `fix_before_merge` finding is `unverified`
+    (keeping its `fix_before_merge` bucket and disclosing the missing check),
+    or when there are `follow_up` or `question` findings and no
+    `fix_before_merge` finding.
+  - Recommend **`Approve`** when there are no `fix_before_merge`, `follow_up`,
+    or `question` findings.
+  - Name which synthesis rules fired. As an explicit human reviewer override,
+    note that **`Approve` with comments** or **`Comment`** can be chosen on a
+    high-trust team when every `fix_before_merge` finding is verified and has
+    `fix_later: easy` (or when only `follow_up` or `question` items remain); do
+    not suggest approving over `hard_to_undo` or live `security_or_data`
+    findings.
 
-Before recommending `Request changes`, verify every candidate blocking issue
-with an independent fresh-context agent from a different model family than the
-agent that raised it.
+## Fix-Before-Merge Verification
+
+Before recommending `Request changes`, verify every `fix_before_merge`
+candidate with an independent fresh-context agent from a different model family
+than the agent that raised it.
 
 1. Give the verifier the pinned `baseRefOid`, `headRefOid`, candidate claim,
-   and code locations, and instruct it to try to disprove the claim:
-   - **Correctness or security candidate:** trace live callers, configs,
-     guards, and inherited baseline behavior, and run a minimal reproduction
-     test or trial fix (sequentially in the dedicated review worktree on
-     trusted PRs, restored clean afterward, or inside an isolated sandbox on
-     untrusted PRs).
-   - **Approach or boundary candidate:** also give the verifier the
-     architectural context and proposed cleaner boundary, and instruct it to
-     check whether a real constraint (ACL, deployment topology, callers, or a
-     prior settled decision) requires the PR's shape, whether the proposed
-     alternative works against live callers, schemas, and sibling services, and
-     what concrete harm merging as-is causes (broken scopes or callers, leaked
-     internals, wrong service coupling, or migration lock-in).
-2. Drop refuted claims, and reclassify claims whose severity, `introduced`
-   origin, or concrete architectural harm fails verification as `non_blocking`
-   or `question`.
-3. Recommend `Request changes` only when at least one candidate blocking issue
-   passes cross-family verification as blocking.
+   its five tags, and code locations, and instruct it to try to disprove the
+   claim or challenge its tags:
+   - **Bug, security, or rule-violation candidate:** trace live callers,
+     configs, guards, repo `MUST`/`NEVER` rules, and inherited baseline
+     behavior, and run a minimal reproduction test or trial fix (sequentially
+     in the dedicated review worktree on trusted PRs, restored clean afterward,
+     or inside an isolated sandbox on untrusted PRs).
+   - **Design or boundary candidate:** also give the verifier the architectural
+     context and proposed cleaner boundary, and instruct it to check whether a
+     real constraint (ACL, deployment topology, callers, or a prior settled
+     decision) requires the PR's shape, whether the proposed alternative works
+     against live callers, schemas, and sibling services, and whether
+     `fix_later` is genuinely `hard_to_undo` or `costly` rather than `easy`.
+2. Drop refuted claims. When verification downgrades a finding's tags (for
+   example `hard_to_undo` to `easy`, `broken_behavior` to `minor`, or
+   `verified_in_code` to `needs_author`) or disproves `introduced` origin,
+   re-run the first-match bucket rules above and use whichever bucket they
+   select (including `fix_before_merge` or Drop).
+3. Keep the `Request changes` verdict only when every `fix_before_merge`
+   finding passes this check (per the verdict rules above).
 4. If the harness cannot run an independent agent from a different model
-   family, label the candidate blocking issues `unverified`, disclose the
-   missing cross-family check, and recommend `Comment` without requesting
-   changes.
+   family, keep the findings in `fix_before_merge` with verification status
+   `unverified`, disclose the missing cross-family check, and recommend
+   `Comment` without requesting changes.
 
 ## Output and Handoff
 
 Present a concise review brief containing, in this order:
 
-- reviewer orientation: the PR's contract, scope, and maturity classification
-  in a few lines, with a broken premise or wrong boundary flagged first;
-- canonical PR link, pinned `baseRefOid` and `headRefOid`, and recommended
-  disposition (`Approve`, `Comment`, or `Request changes`);
-- findings, one issue per finding, ordered blocking, then non-blocking, then
-  questions; put cross-cutting approach or boundary (`review_body`) findings
-  first within each group, followed by anchored findings in diff order;
+- reviewer orientation: the PR's contract, scope, and `reach` classification in
+  a few lines, with a broken premise or wrong boundary flagged first;
+- canonical PR link, pinned `baseRefOid` and `headRefOid`, recommended default
+  verdict (`Approve`, `Comment`, or `Request changes`) with the synthesis rules
+  that triggered it (including the high-trust override note when eligible under
+  the verdict rules above);
+- findings, one issue per finding, ordered `fix_before_merge`, then
+  `follow_up`, then `question`; put cross-cutting approach or boundary
+  (`review_body`) findings first within each group, followed by anchored
+  findings in diff order;
 - executed checks, unverified surfaces with blockers, and clean passes.
 
 Give each finding:
 
 - a stable slug (a short kebab-case name such as `stale-cache-key`) that
   identifies it in the brief, the handoff, and later discussion;
-- disposition: `blocking`, `non_blocking`, or `question`;
+- the five factual tags: `kind`, `harm`, `reach`, `fix_later`, and `proof`;
+- coordinator bucket: `fix_before_merge`, `follow_up`, or `question`;
 - origin: `introduced` or `inherited`;
 - `path:line`;
-- verification method and result: `executed` with the command and its result,
-  or `static` with the callers and paths traced;
+- verification details: for `ran_code`, the command and its result; for
+  `verified_in_code`, the callers, rules, or paths traced;
 - impact and the suggested fix or question;
-- for a blocking finding, the finder and verifier model families and the
-  verification outcome (`confirmed`, or `unverified` when no cross-family
+- for a `fix_before_merge` finding, the finder and verifier model families and
+  the verification outcome (`confirmed`, or `unverified` when no cross-family
   verifier ran).
 
 Split an observation that covers unrelated concerns into separate findings.
@@ -202,14 +262,15 @@ stop after the brief. On an open PR in a non-archived repository, when
 card, continue directly into `pr-feedback` right after producing the brief
 unless the user asked for a brief only. Pass `pr-feedback` the canonical PR
 URL, base repository, pinned `baseRefOid` and `headRefOid`, reviewer
-orientation, maturity classification, every finding in brief order with all of
-its fields, and the cross-family verification record for each blocking finding. `pr-feedback` opens
-the interactive review card with each finding's code context and drafted
-comment (or the review summary and event when there are zero findings); nothing
-posts to GitHub until the user approves, and the user can edit, discuss, skip,
-or dismiss it there. Without an interactive PR review card, stop after the
-brief and hand off to `pr-feedback` when the user asks to review and post
-comments.
+orientation, `reach` classification, every finding in brief order with all of
+its fields (including its five tags and coordinator bucket), the verdict
+rationale, and the cross-family verification record for each `fix_before_merge`
+finding. `pr-feedback` opens the interactive review card with each finding's
+code context and drafted comment (or the review summary and event when there
+are zero findings); nothing posts to GitHub until the user approves, and the
+user can edit, discuss, skip, or dismiss it there. Without an interactive PR
+review card, stop after the brief and hand off to `pr-feedback` when the user
+asks to review and post comments.
 
 When posting directly via `gh` without `pr-feedback`, enforce the same
 cross-family verification requirement before proposing `REQUEST_CHANGES`, draft
