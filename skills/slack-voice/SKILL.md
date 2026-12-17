@@ -79,8 +79,9 @@ For a quick heads-up, open with a bare `FYI` or state the change directly
 (`FYI auto-retry should be enabled now, let me know if you see anything
 weird`). For a structured multi-item update or cross-functional thread reply,
 open with one short line of context and list each item plainly. For a broader
-channel announcement or demo, write two to four short paragraphs, mention rough
-edges plainly, and close with a direct invite for feedback.
+channel share or demo, keep the post short to the essentials (one or two short
+paragraphs, plus a link when relevant), mention rough edges plainly, and ask a
+specific question only when you want input.
 
 ### Quick pings and acknowledgements
 
@@ -104,8 +105,9 @@ Check every draft for these agent-written tells and strip them:
 
 - Memo openers: `Heads-up:`, `Quick flag:`, `Quick status on the three items:`,
   `Just wanted to flag:`, `Following up on this:`
-- Formal greetings and sign-offs: `Hi @name,`, `Hey team,`, `Thanks in
-  advance!`, `Let me know your thoughts!`
+- Formal greetings, sign-offs, and engagement-bait closers: `Hi @name,`, `Hey
+  team,`, `Thanks in advance!`, `Let me know your thoughts!`, `Curious how folks
+  here are thinking about...`, `Would love to hear how others are approaching...`
 - Directive urgency (`We should fix this ASAP`, `Action needed:`) where a
   collaborative question works
 

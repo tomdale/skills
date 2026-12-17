@@ -56,6 +56,7 @@ Lay out the content in rank order, starting from concept.md's layout if you have
 - **Alignment.** Few shared edges, and columns for facts readers compare across rows.
 - **Density.** Screens for repeated expert use show more per line; occasional flows show one decision at a time.
 - **Measure and overflow.** Constrain prose line length, give containers explicit margins, and define wrapping, truncation, and scroll regions for long values.
+- **Charts and tables.** Give each color one unambiguous meaning across bars and labels, pair multi-color visuals with a compact legend, place timeline ticks at true proportional positions, size table columns to prevent orphan wraps, and avoid double horizontal dividers where adjacent elements meet.
 - **Copy.** Headings name the section in the reader's terms, buttons name their effect ("Delete 3 branches"), and errors say what happened and what to do next.
 
 ### 3. Build

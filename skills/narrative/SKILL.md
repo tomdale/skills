@@ -60,20 +60,32 @@ Before writing:
 - Explain non-obvious design tradeoffs, call out unusually large or surprising
   files, and on multi-file diffs orient the reader with a one-sentence map of
   where the main logic lives. Omit small changes that do not help a reader
-  understand the work, along with flag catalogs, error-code dumps, and routine
+  understand the work, along with flag catalogs, error-code dumps,
+  implementation-test harness trivia, single-run trace decimals, and routine
   repo chores (changesets, barrel exports) that are obvious from the file list.
+- For technical case studies and architecture write-ups, reach the core
+  mechanism early without spending the opening on a long product tour, avoid
+  repeating numbers or facts already shown in an adjacent chart, table, or code
+  comment, cover concrete limitations or rough edges, and close with the broader
+  architectural implication.
 
 ## Conceptual prose
 
 - Describe components and behaviors conceptually (`the request router`, `the
-  retry policy`, `the config parser`) and keep raw file paths and internal
-  symbol names out of prose unless a command or specific callout requires them.
+  retry policy`, `the config parser`) and keep raw file paths and unintroduced
+  internal helper names out of prose unless a command, diagram, code excerpt, or
+  specific callout requires them.
+- When quoting code excerpts, use verbatim source (including every line the
+  described behavior relies on) or label simplified pseudocode explicitly so
+  invented symbols never pose as production code.
 - When the target medium supports inline links (such as a GitHub PR or doc),
   hyperlink those conceptual phrases directly to the relevant files.
 
 ## Style and format
 
-- Direct, plain, factual, and friendly without condescending.
+- Direct, plain, factual, and friendly without condescending. Keep perspective
+  consistent from the opening section (use first person when writing for an
+  author).
 - Avoid fluff, meta-commentary about the document itself, inflated value
   judgments, and em dashes.
 - Use emoji sparingly, only when a symbol conveys meaning more concisely than

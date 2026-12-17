@@ -93,7 +93,7 @@ Keep a `rem` term in every formula and the max at or below 2.5× the min, so tex
 
 ## Dark mode for documents
 
-Light text on dark looks heavier, so lower `GRAD` or keep weights at 400, and keep body contrast high (7:1 or above) because dark-on-light outperforms light-on-dark for reading (Piepenbrock et al. 2013, 2014). Off-white body text on a near-black background is common practice; the claim that pure white on black causes halation for astigmatic readers is widely repeated and unmeasured.
+Light text on dark looks heavier, so lower `GRAD` or keep weights at 400, and keep body contrast high (7:1 or above) because dark-on-light outperforms light-on-dark for reading (Piepenbrock et al. 2013, 2014). On macOS, CoreGraphics thickens light-on-dark strokes noticeably unless you opt into grayscale antialiasing (`-webkit-font-smoothing: antialiased` in WebKit and Chromium, `-moz-osx-font-smoothing: grayscale` in Firefox), either globally for typefaces designed around antialiased stems such as Geist or scoped to dark mode when light-mode body text needs full subpixel weight. Off-white body text on a near-black background is common practice; the claim that pure white on black causes halation for astigmatic readers is widely repeated and unmeasured.
 
 ## Loading fonts without reflow
 

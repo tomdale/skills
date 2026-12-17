@@ -123,6 +123,17 @@ facts don't state.
 - Wrong: `The audit table lists who reviewed each change.` (when the merge bot fills the column)
 - Right: `The audit table lists who merged each change.`
 
+Report product facts, omitting incidental artifacts of producing the write-up or
+recording media (ephemeral run IDs, stray commit SHAs, capture dates,
+two-decimal single-run trace noise, and implementation-test harness details)
+unless the reader needs them to reproduce a claim. Never split a metric along a
+variable that did not cause the difference, and match every metric label and
+scope to what was measured (such as playback start versus first byte, or browser
+emulation versus physical hardware).
+
+- Wrong: `Export finishes in 1.84 s on a light screen (2.12 s on a dark screen) during job job_7f3c.` (when the two recordings only show normal run-to-run variance)
+- Right: `Exports finish in about 2 seconds.`
+
 ## Leave the writer out of the sentence
 
 Your confidence, your candor and your standing push the fact aside. Say what
