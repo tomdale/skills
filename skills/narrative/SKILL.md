@@ -31,8 +31,12 @@ Before writing:
 - Anchor the explanation against the base state (such as `main`, `master`, or a
   specified base branch): readers see the base state plus these changes, so
   describe that combined result.
-- Include contrasts only when the prior behavior exists on the base branch;
-  write a progress report only when the user asks for one.
+- Include contrasts only against behavior that exists on the base branch, since
+  readers have no visibility into earlier commits on the branch or approaches
+  explored during the session. When modifying existing base-branch behavior,
+  state what the base branch does today so a reader unfamiliar with the code
+  understands the problem; write a progress report only when the user asks for
+  one.
 
 ## Structure
 
@@ -49,6 +53,10 @@ Before writing:
 - Keep bullets short and scannable: one point per bullet, with no semicolons or
   nested parentheticals. Use a short nested bullet list when enumerating
   several related contracts or edge cases.
+- When several cases share the same dimensions (for example, condition,
+  behavior, and output), prefer a compact Markdown table over multi-clause
+  bullets. When a change alters terminal, log, or JSON output, include a short
+  sample output block when it shows the result more clearly than prose.
 - Explain non-obvious design tradeoffs, call out unusually large or surprising
   files, and on multi-file diffs orient the reader with a one-sentence map of
   where the main logic lives. Omit small changes that do not help a reader

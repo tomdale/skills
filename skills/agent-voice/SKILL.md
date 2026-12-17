@@ -369,6 +369,8 @@ a clean `voicecheck` run is only the halfway point.
 2. Revise a flagged sentence only where the wording hides an actor, adds filler,
    or breaks the standard. Keep exact factual phrasing like "no frames were
    measured", "the stage has not started", and "this path runs only in tests".
+   When fixing `missing-actor` or `cadence` flags turns a list of cases into
+   repetitive sentence templates, convert the list into a table or sample block.
 3. After `voicecheck` passes, read the finished file back from disk from top to
    bottom and do one dedicated editorial polish pass for what a single-sentence
    checker cannot see:
@@ -384,8 +386,8 @@ a clean `voicecheck` run is only the halfway point.
    - Spoken flow: combine direct contrasts in one sentence with "while" or
      "but", connect closely related facts smoothly with natural connectors
      ("though", "because", "so") and parenthetical asides, vary how consecutive
-     paragraphs open, and smooth any stiff phrasing written to dodge a flagged
-     word.
+     paragraphs and bullets open, and smooth any stiff phrasing written to
+     dodge a flagged word.
    - Parallel procedures and single-mention facts: keep every step in a numbered
      procedure in parallel imperative form, and state each fact, test result, or
      caveat once in the section where it belongs.

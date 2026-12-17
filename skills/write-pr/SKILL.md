@@ -19,8 +19,8 @@ when available.
 This skill defines the user's preferred PR title and description structure.
 When a repository PR template asks for generic `## Summary` or `## Test plan`
 boilerplate, follow this skill's structure while keeping any mandatory
-repository compliance fields (such as legal checkboxes, security attestations,
-or required metadata headers).
+repository or package requirements (such as legal checkboxes, security
+attestations, required disclosures, or metadata headers).
 
 ## Stacked PRs
 
@@ -37,17 +37,22 @@ membership and position).
    not already available. It prints commits, changed files, `github_repo`,
    `head_sha`, `#diff-<sha256>` anchors, and any open PR or Vercel preview URLs.
 2. Read the full text of commit messages on the branch, surrounding
-   implementation context, and the diff relative to the PR base branch.
+   implementation context, the diff relative to the PR base branch, and any
+   `AGENTS.md` or `CLAUDE.md` in touched packages for PR-description
+   requirements.
 3. Load and follow `$tdx:narrative` for audience anchoring, conceptual prose,
    section structure, and style.
 
 ## Title and opening
 
 - Provide a concise, specific PR title reflecting the overall change relative
-  to the PR base branch.
+  to the PR base branch in plain language.
 - Keep the title separate from the body, and start the body directly with the
   bare 1–2 sentence opening paragraph (no `# H1` heading and no `## Summary`
   wrapper).
+- When linking to an issue, ticket, or prior PR comment, state the motivation or
+  ask in plain words so the description stands on its own without clicking
+  through. Use real command, flag, and API names as callers invoke them.
 
 ## GitHub diff links
 
