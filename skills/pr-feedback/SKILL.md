@@ -50,10 +50,10 @@ approves the exact text, targets, and review event.
    interactive review card expects `blocking`, `non_blocking`, or `question`,
    map `fix_before_merge` to `blocking`, `follow_up` to `non_blocking`, and
    `question` to `question`. Honor the PR's `reach` classification before
-   presenting findings: on `pre_prod` or `internal_or_test` PRs, drop minor
-   polish nits (`harm: minor` and `fix_later: easy`, except `kind:
-   rule_violation`) and collapse closely related minor items unless the user
-   explicitly asked for an exhaustive pass.
+   presenting findings: on `pre_prod` or `internal_or_test` PRs, drop findings
+   whose `kind` is not `rule_violation` when they have `harm: minor` or
+   describe zero-caller edge cases completely (without folding them into other
+   findings) unless the user explicitly asked for an exhaustive pass.
 
 Prepare and present every candidate finding. The reviewer decides on a finding
 after reading its four parts.
@@ -175,9 +175,10 @@ with drafting the other findings:
    settled decisions) require the PR's shape, whether the proposed alternative
    works against live callers and sibling services, and whether `fix_later` is
    genuinely `hard_to_undo` or `costly` rather than `easy`.
-2. Drop a refuted finding, and reclassify as `follow_up` or `question` a
-   finding whose downgraded tags or `introduced` origin no longer meet the
-   `fix_before_merge` criteria.
+2. Drop a refuted finding. When verification downgrades a finding's tags or
+   disproves `introduced` origin, re-run `review-pr`'s complete first-match
+   rules and use whichever outcome they select (including `fix_before_merge` or
+   Drop).
 3. If the harness cannot run an agent from a different model family, keep the
    finding in `fix_before_merge` with verification outcome `unverified` and
    disclose the missing check.

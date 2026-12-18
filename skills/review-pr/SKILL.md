@@ -134,28 +134,45 @@ review call:
   before keeping it, and separate `introduced` issues from `inherited`
   pre-existing code (keep `inherited` issues only when the PR breaks them or
   relies on a broken invariant).
-- Skip unrelated cleanup outside the PR's scope. When a PR's explicit goal is a
-  deliberate policy or trade-off change that meets its stated goal and causes
-  no `security_or_data` harm, `rule_violation`, `broken_behavior` for callers,
-  or `hard_to_undo` lock-in, tag an alternative design preference as
-  `kind: question` or `kind: design` with `fix_later: easy` rather than
-  `broken_behavior`.
-- Synthesize cross-pass clusters first. When several findings stem from one
-  design choice, combine them into one top-level `review_body` `design` finding
-  ahead of individual edge-case fixes. Examples include unused indexes, fragile
-  retries, lost history, and added deletion blast radius from a mismatched
-  store, or multiple bugs clustering in the same hand-rolled parser, heuristic,
-  or forked module amid iterative patch-churn where fixing one edge case breaks
-  another. Run the same step-back check on re-review whenever fix commits
-  introduce fresh regressions of the same class.
-- Assign each finding to a coordinator bucket using first-match precedence (the
-  first matching rule wins, keeping bucket assignment separate from
+- Skip unrelated cleanup outside the PR's scope. Remember that the blind
+  correctness pass ran without the PR description: when it flags the removal of
+  a guard, permission check, or tests that the PR replaces to fix a wrong
+  product or policy boundary, verify against the PR's stated goal and the
+  codebase that the replacement preserves applicable security and correctness
+  invariants. When a deliberate policy or boundary change meets its stated goal
+  and introduces no `security_or_data` harm, `rule_violation`,
+  `broken_behavior` for callers, or `hard_to_undo` lock-in, do not classify the
+  replaced check's removal (or obsolete tests for that removed check) as a
+  defect, do not ask whether changes explicitly stated in the PR description
+  were intended, and tag an alternative design preference as `kind: question`
+  or `kind: design` with `fix_later: easy`.
+- Filter individual candidates first, then collapse clusters, then assign
+  buckets using first-match precedence (keeping bucket assignment separate from
   cross-family verification status):
-  1. **Drop** if `harm: minor`, `fix_later: easy`, `kind` is not
-     `rule_violation`, and `reach` is `pre_prod` or `internal_or_test` (unless
-     the user asked for an exhaustive pass).
-  2. **`question`** if `kind: question` or `proof: needs_author`.
-  3. **`fix_before_merge`** if `proof` is `ran_code` or `verified_in_code` and
+  1. **Drop** individual candidate findings on `pre_prod` or `internal_or_test`
+     PRs (unless the user asked for an exhaustive pass) when `kind` is not
+     `rule_violation` and the finding either has `harm: minor` (including
+     hypothetical future-scale questions) or describes a zero-caller edge case
+     with no real callers in the repo. Omit dropped findings from the brief
+     completely; do not fold them into another finding's bullets or list them
+     in a separate dropped section.
+  2. **Collapse clusters** among the kept findings: when several kept findings
+     stem from one design choice (such as unused indexes, fragile retries, lost
+     history, and added deletion blast radius from a mismatched store, or
+     multiple bugs clustering in the same hand-rolled parser, heuristic, or
+     forked module amid iterative patch-churn where fixing one edge case breaks
+     another), collapse them into one top-level `review_body` `design` finding
+     and remove the redundant child items (including test-deletion notes tied
+     to the same behavior change), while preserving the strongest applicable
+     `fix_before_merge` condition (such as any child's `rule_violation` or
+     multiple-bug trigger) and keeping any `rule_violation` finding separate
+     unless the parent keeps `kind: rule_violation` so its Rule 1 exemption is
+     preserved downstream. Keep any other child finding separate only when it
+     is an independent defect that remains even if the parent design stands. Run the
+     same step-back check on re-review whenever fix commits introduce fresh
+     regressions of the same class.
+  3. **`question`** if `kind: question` or `proof: needs_author`.
+  4. **`fix_before_merge`** if `proof` is `ran_code` or `verified_in_code` and
      any of these hold:
      - `harm: security_or_data` (regardless of `reach`),
      - `fix_later: hard_to_undo` (persisted schema/data or public contract
@@ -169,7 +186,7 @@ review call:
        to untangle post-merge), or
      - multiple `broken_behavior` bugs in `pre_prod` code that show the change
        is not ready yet.
-  4. **`follow_up`** for every remaining kept finding (including `kind: design`
+  5. **`follow_up`** for every remaining kept finding (including `kind: design`
      with `fix_later: easy`, `kind: rule_violation` with `harm: minor`,
      isolated `easy` `broken_behavior` bugs in `pre_prod` or
      `internal_or_test` code, and `proof: uncertain` findings).

@@ -127,19 +127,30 @@ making a shipping recommendation.
 3. Deduplicate identical issues while keeping each distinct failure mode as its
    own item, note independent multi-worker agreement, require every reported
    issue to trace to the diff and a real caller or contract, and drop
-   speculative or no-precedent complaints. Check whether two or more issues
-   across passes, or iterative fix commits that break adjacent edge cases in the
-   same hand-rolled parser, heuristic, or forked module, share one root cause in
-   the chosen approach, and elevate that shared cause above its individual
-   symptoms.
-4. Check every finding's tags against the code and assign coordinator buckets
-   using first-match precedence (the first matching rule wins, mapped strictly
-   onto user-stated shipping conditions and repository requirements):
-   1. **Drop** if `harm: minor`, `fix_later: easy`, `kind` is not
-      `rule_violation`, and `reach` is `pre_prod` or `internal_or_test` (unless
-      the user asked for an exhaustive pass).
-   2. **`follow_up`** if `kind: question` or `proof: needs_author`.
-   3. **`fix_before_ship`** if `proof` is `ran_code` or `verified_in_code` and
+   speculative or no-precedent complaints.
+4. Check every finding's tags against the code, filter individual candidates
+   first, collapse shared-root-cause clusters, and assign coordinator buckets
+   using first-match precedence (mapped strictly onto user-stated shipping
+   conditions and repository requirements):
+   1. **Drop** individual candidate findings on `pre_prod` or
+      `internal_or_test` changes (unless the user asked for an exhaustive pass)
+      when `kind` is not `rule_violation` and the finding either has
+      `harm: minor` or describes a zero-caller edge case with no real callers
+      in the repo. Omit dropped findings completely; do not fold them into
+      another finding's bullets or list them in a separate dropped section.
+   2. **Collapse clusters** among the kept findings: when two or more kept
+      issues across passes (or iterative fix commits that break adjacent edge
+      cases in the same hand-rolled parser, heuristic, or forked module) share
+      one root cause in the chosen approach, collapse correlated symptoms into
+      that shared top-level `design` finding while preserving the strongest
+      applicable `fix_before_ship` condition (such as any child's
+      `rule_violation` or multiple-bug trigger) and keeping any
+      `rule_violation` finding separate unless the parent keeps `kind:
+      rule_violation` so its Rule 1 exemption is preserved downstream. Keep any
+      other child finding separate only when it is an independent failure mode
+      that persists even if the parent approach stands.
+   3. **`follow_up`** if `kind: question` or `proof: needs_author`.
+   4. **`fix_before_ship`** if `proof` is `ran_code` or `verified_in_code` and
       any of these hold:
       - `harm: security_or_data` (regardless of `reach`),
       - `fix_later: hard_to_undo` (migration debt, schema or public contract
@@ -154,10 +165,10 @@ making a shipping recommendation.
         untangle later), or
       - multiple `broken_behavior` bugs in `pre_prod` code that show the change
         is not ready yet.
-   4. **`defer`** if `harm: minor`, `fix_later: easy`, and `kind` is not
+   5. **`defer`** if `harm: minor`, `fix_later: easy`, and `kind` is not
       `rule_violation` (list explicitly as deferred rather than dropping
       silently).
-   5. **`follow_up`** for every remaining kept finding (including `kind: design`
+   6. **`follow_up`** for every remaining kept finding (including `kind: design`
       with `fix_later: easy`, `kind: rule_violation` with `harm: minor`,
       isolated `easy` `broken_behavior` bugs in `pre_prod` or
       `internal_or_test` code, and `proof: uncertain` findings).
