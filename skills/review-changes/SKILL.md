@@ -38,17 +38,23 @@ documentation-only changes, run Approach and architecture plus prose checking),
 and add specialist passes only when the diff hits their surface. Run each
 active pass in its own fresh-context worker (in parallel when the harness
 allows), preferring different model families across passes and synthesizing in
-the strongest available model.
+the strongest available model. Assign every active lens to an explicit worker
+pass; never defer a core lens to "the parent" without executing it and
+recording its output.
 
-Give the Correctness and Tests workers a blind brief: pinned base SHA, snapshot
-or worktree path, changed paths, user acceptance criteria, and repository
-guidance, omitting author summaries, design rationale, prior conclusions, and
-reported test results. Give the Approach and architecture worker the pinned
-base SHA, snapshot path, changed paths, user acceptance criteria, the
-underlying problem statement, repository and subsystem docs, and recent
-`git log` on touched directories, omitting the author's self-justification and
-reported test results, and explicitly authorize it to challenge a ticket's or
-prompt's suggested remediation.
+Give every worker a contract-first brief that omits author summaries,
+self-justification, reported test results, conclusion-seeded questions, prior
+verdicts or closure prompts (including on delta re-reviews), and bare "no
+issues found" triggers. Pass the pinned base SHA, snapshot or worktree path,
+changed paths, user acceptance criteria, and repository guidance to Correctness
+and Tests; additionally pass the underlying problem statement, subsystem docs,
+and recent `git log` on touched directories to Approach and architecture,
+authorizing it to challenge a ticket's or prompt's suggested remediation.
+Instruct every worker to derive the invariant and failure modes from the
+problem statement and base code before judging the diff, treat stated non-goals
+as claims to verify against the problem rather than exclusions, and report
+files opened outside the diff, invariants tested, and unverified limits even
+when clean.
 
 Each worker pass tags every finding with these factual fields and leaves bucket
 assignment and shipping verdicts to the coordinator:
@@ -69,9 +75,12 @@ assignment and shipping verdicts to the coordinator:
 - **Correctness and contracts:** trace changed code into real callers and
   contracts. Compatibility is owed only to deployed shapes, durable data, or
   resumable in-flight work; shims for unshipped intermediate shapes are cruft.
-  Check destructive-operation guardrails (confirmations before mutation,
-  dry-run/non-interactive behavior, recovery paths, fail-closed defaults) and
-  confirm secrets stay out of logs, errors, tests, and fixtures.
+  Verify that comments, error messages, and descriptions match live code, and
+  that every writer of added or modified shared mutable state or markers has a
+  production reader (not only test assertions). Check destructive-operation
+  guardrails (confirmations before mutation, dry-run/non-interactive behavior,
+  recovery paths, fail-closed defaults) and confirm secrets stay out of logs,
+  errors, tests, and fixtures.
 - **Tests and validation** (dedicated disposable worktree): check that tests
   assert user-visible or contract-level outcomes, including negative and
   failure paths. When a change adds CLI or user-facing modes, confirm tests
@@ -85,8 +94,10 @@ assignment and shipping verdicts to the coordinator:
   import, or setup failures as inconclusive for behavioral coverage; flag tests
   that still pass after reverting production as weak coverage, or state why a
   revert check did not run (including a behavior fix with no added or updated
-  tests). Flag boundary mocks replacing the layer under test, conditional CI
-  skips, and tests pinning private details or exact prompt phrasing.
+  tests). Flag boundary mocks or fabricated fixtures that replace the layer
+  under test and leave a central invariant unproven (report that invariant as
+  unverified coverage rather than a minor note), conditional CI skips, and
+  tests pinning private details or exact prompt phrasing.
 - **Approach and architecture:** evaluate premise, boundaries, and design fit
   (applying `review-architecture` when installed), readability and house
   conventions grounded in the closest modern peer implementation in the same
@@ -141,14 +152,12 @@ making a shipping recommendation.
    2. **Collapse clusters** among the kept findings: when two or more kept
       issues across passes (or iterative fix commits that break adjacent edge
       cases in the same hand-rolled parser, heuristic, or forked module) share
-      one root cause in the chosen approach, collapse correlated symptoms into
-      that shared top-level `design` finding while preserving the strongest
-      applicable `fix_before_ship` condition (such as any child's
-      `rule_violation` or multiple-bug trigger) and keeping any
-      `rule_violation` finding separate unless the parent keeps `kind:
-      rule_violation` so its Rule 1 exemption is preserved downstream. Keep any
-      other child finding separate only when it is an independent failure mode
-      that persists even if the parent approach stands.
+      one root cause in the chosen approach, merge them into one top-level
+      `design` finding. Preserve the strongest applicable `fix_before_ship`
+      condition (such as a child's `rule_violation` or multiple-bug trigger),
+      and keep any `rule_violation` finding separate unless the parent keeps
+      `kind: rule_violation` so Rule 1 never drops it. Keep any other child
+      separate only when it persists even if the parent approach stands.
    3. **`follow_up`** if `kind: question` or `proof: needs_author`.
    4. **`fix_before_ship`** if `proof` is `ran_code` or `verified_in_code` and
       any of these hold:
@@ -193,6 +202,7 @@ making a shipping recommendation.
    redaction, or fail-closed parsing, enforce the invariant at the shared
    boundary or sweep every sibling sink and decoder. After a substantial fix
    pass (touching shared helpers, changing contracts, or editing several
-   hundred lines) or a CI workaround that modifies a reviewed fix, run a
-   targeted fresh-context review on that delta before shipping or marking a PR
-   ready. Say plainly when clean without inventing nits.
+   hundred lines) or a CI workaround that modifies a reviewed fix, run a blind
+   fresh-context review on that delta (omitting prior verdicts and closure
+   prompts) before shipping or marking a PR ready. Say plainly when clean
+   without inventing nits.

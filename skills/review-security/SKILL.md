@@ -54,6 +54,10 @@ the invariants reviewers commonly miss:
   or signed-token schemes).
 - Missing secrets, missing config, parse failures, and verification errors fail
   closed; keep secrets out of logs, errors, URLs, caches, and client bundles.
+- Verify that the patched hook, middleware, or boundary can enforce the
+  invariant end to end; trace uncontrolled async or lifecycle paths (abandoned
+  tool promises, background processes, sibling tools, or alternative entry
+  points) that bypass it.
 
 ## 3. Prove Exploitability
 

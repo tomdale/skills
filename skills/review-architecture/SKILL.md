@@ -37,15 +37,19 @@ outweighs local polish:
    pass-through endpoint or SDK method just to proxy a concern owned by another
    service, ask whether the caller should talk to the owning service directly
    instead of adding another hop and contract.
-2. **Mechanism-to-job fit:** check whether the mechanism fits the job without
-   disproportionate operational or maintenance cost. Flag operational runtime
-   infrastructure (mutable tables, CRUD endpoints, secondary indexes, deletion
-   cascades, or event-time reducers) added solely to feed offline analytics or
-   reporting with zero runtime readers when append-only events or an existing
-   telemetry pipeline fit directly. Also flag growing hand-rolled parsers,
-   lexers, or heuristic state machines (especially when forked or accruing
-   iterative edge-case patches) where a real parser, structured boundary, or
-   single shared owner solves the job cleanly.
+2. **Mechanism-to-job fit and layer enforceability:** check whether the
+   mechanism fits the job without disproportionate operational or maintenance
+   cost, and whether the patched layer can enforce the target invariant at all.
+   Name the nearest path the layer does not control (abandoned async promises,
+   background processes, or sibling callers and tools) when an invariant
+   cannot hold at this boundary. Flag operational runtime infrastructure
+   (mutable tables, CRUD endpoints, secondary indexes, deletion cascades, or
+   event-time reducers) added solely to feed offline analytics or reporting
+   with zero runtime readers when append-only events or an existing telemetry
+   pipeline fit directly. Also flag growing hand-rolled parsers, lexers, or
+   heuristic state machines (especially when forked or accruing iterative
+   edge-case patches) where a real parser, structured boundary, or single
+   shared owner solves the job cleanly.
 3. **Workaround glue:** inspect every added adapter, special-case guard,
    tool- or feature-specific branch inside shared infrastructure, core-type
    widening, permission bridge, or fallback path. Awkward glue often signals
@@ -70,14 +74,16 @@ outweighs local polish:
 
 ## Code Shape
 
-1. **Subtract first:** for each new guard, recheck, wrapper, option, or export,
-   find the code that already enforces the same rule or the caller that needs
-   it. If a later step re-reads the same input before acting, the earlier check
-   can go; if nothing imports an export, so can the export. Name what the
-   deletion takes with it (the symbol, its cache, its tests) and what deleting
-   it costs ("one extra read on the enabled path only"). Do not treat tests as
-   proof of a production consumer, and confirm whether a shape ever deployed or
-   wrote durable or in-flight data before keeping compatibility for it (using
+1. **Subtract first:** for each new guard, recheck, wrapper, option, export,
+   or shared mutable state field or marker, find the code that already
+   enforces the same rule or the production caller that reads it. If a later
+   step re-reads the same input before acting, delete the earlier check; if
+   nothing imports an export or reads a written state field in production,
+   delete the unused symbol or field. Name what the deletion takes with it
+   (the symbol, its cache, its tests) and what deleting it costs ("one extra
+   read on the enabled path only"). Do not treat tests as proof of a
+   production consumer, and confirm whether a shape ever deployed or wrote
+   durable or in-flight data before keeping compatibility for it (using
    `cruft` consumer triage when installed).
 2. **Fix at the shared boundary:** when a change guards one call site, list the
    other callers of the function or table it guards. If they share the bug,

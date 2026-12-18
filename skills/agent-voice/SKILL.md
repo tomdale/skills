@@ -358,10 +358,14 @@ in several passes than in one rewrite.
 
 ## Before sending
 
-Every file or external draft needs two editing passes. `voicecheck` scores one
-sentence at a time and cannot see document-level flow, split contrasts,
-repeated facts across sections, or stiff rewrites made to dodge a flagged word;
-a clean `voicecheck` run is only the halfway point.
+Every file or external draft needs two editing passes. `voicecheck` automates
+nine single-sentence categories (`ai-tic`, `missing-actor`, `state-verb`,
+`ownership`, `writer`, `furniture`, `minimizer`, `cadence`, `em-dash`) and runs
+a whole-document `editorial:*` pass on drafts of 12 or more sentences. Context-dependent
+principles in this standard (contrasts such as `X, not Y` or `rather than`,
+verdict openers, rhetorical emphasis such as `always`, `never`, or `only`,
+factual accuracy, and overall spoken flow) require a human or writer
+read-through, so a clean `voicecheck` run is the halfway point.
 
 1. Run `voicecheck FILE` (or `scripts/voicecheck FILE` from this skill
    directory when `voicecheck` is not on PATH) before writing prose to a file
@@ -383,8 +387,8 @@ a clean `voicecheck` run is only the halfway point.
    When fixing `missing-actor` or `cadence` flags turns a list of cases into
    repetitive sentence templates, convert the list into a table or sample block.
 3. After `voicecheck` passes, read the finished file back from disk from top to
-   bottom and do one dedicated editorial polish pass for what a single-sentence
-   checker cannot see:
+   bottom and do one dedicated editorial polish pass for what automated checks
+   miss:
    - Concrete actors: keep events, status codes, records, and environments in
      context and name the program, command, or person performing each action.
    - Direct openings: state the document's purpose or route audiences without

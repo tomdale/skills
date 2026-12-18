@@ -139,7 +139,11 @@ Judge each flagged line against `SKILL.md`: keep factual bounds the reader needs
 
 ### Categories
 
-`SKILL.md` covers the full standard, including contrasts, openers, and emphasis. `voicecheck` checks a narrower set of categories automatically.
+`SKILL.md` covers the full standard, while `voicecheck` automates a narrower set of high-precision checks across two layers:
+
+- **Single-sentence categories (9):** patterns identifiable from one sentence and its surrounding Markdown block with clear clean exceptions. Promote a new phrase or pattern into `voicecheck` only when it recurs across real drafts, has unambiguous clean exceptions, and improves `corpus.jsonl` recall without regressing `heldout.jsonl` F1 or adding false positives in `fixtures.jsonl`.
+- **Whole-document editorial pass (`editorial:*`):** seven cross-sentence structural smells checked on full drafts of 12 or more sentences.
+- **Drafting-only principles (`SKILL.md`):** context-dependent judgment such as contrasts (`X, not Y`, `rather than`), verdict openers, rhetorical emphasis (`always`, `never`, `only`), and mostly literal words whose defect sense is rare. Keeping these out of automated scoring protects precision.
 
 | Category | What it catches | Example |
 | --- | --- | --- |
@@ -173,6 +177,7 @@ The public JSONL datasets under [`scripts/evals/`](scripts/evals/README.md) test
 | `fixtures.jsonl` (`voicecheck --selftest`) | 122 | All 9 categories, hard negatives, headings, table cells | `59/59` recall, `0/63` clean false positives |
 | `corpus.jsonl` (`scripts/evals/run.py`) | 745 | 12 personal, 7 major OSS, and 8 community BB/Pi repos (READMEs, PRs, issues), max 8 rows/file | `0.77` F1 (`0.74` prec, `0.81` rec, `0.92` acc) |
 | `heldout.jsonl` (`scripts/evals/run.py --heldout`) | 126 | Frozen, repo/file-disjoint split (8 major OSS + 8 community BB/Pi repos: READMEs, PRs, issues) | `0.87` F1 (`0.88` prec, `0.86` rec, `0.93` acc) |
+| `writing_eval.py` (3 built-in scenarios) | 3 | `Sonnet 5.5` writes three briefs; `Gemini 4 Neon` (`high`) grades each draft | `8/10` (`21–23/25` dims) regression floor |
 
 ```sh
 scripts/voicecheck --selftest

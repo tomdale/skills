@@ -89,31 +89,48 @@ merge verdicts to the coordinator:
   witness), `uncertain` (plausible static concern with edge uncertainty), or
   `needs_author` (depends on constraints not visible in the repo).
 
+Give every worker pass (small PRs, substantial PRs, and re-reviews) a
+contract-first brief that omits the PR author's prose summary,
+self-justification, reported test claims, conclusion-seeded questions, prior
+verdicts or closure prompts, and bare "no issues found" triggers. Instruct each
+worker to derive the invariant and failure modes from the linked issue or
+ticket and base code before judging the diff, treat PR-body non-goals as claims
+to verify against the ticket rather than scope shields, and report files opened
+outside the diff, invariants tested, and unverified limits even when clean.
+Assign every active lens to an explicit pass; never defer a core lens to "the
+parent" without running it and recording its output.
+
 - **Small, focused PR:** run one fresh-context pass structured in two parts,
-  evaluating approach and boundaries first (applying `review-architecture` when
-  installed) and correctness and tests second, plus targeted tests and
-  typechecks on trusted PRs (or inside an isolated sandbox).
+  evaluating approach, boundaries, proportionality, and readability first
+  (applying `review-architecture` when installed) and correctness, claims
+  versus code, and tests second, plus targeted tests and typechecks on trusted
+  PRs (or inside an isolated sandbox).
 - **Substantial PR:** run each applicable pass below in its own fresh-context
   worker (in parallel when the harness allows), preferring different model
   families across passes:
   - **Approach, boundaries, and architecture:** evaluate whether this is the
     right approach, service or product boundary, primitive, and code shape
-    (applying `review-architecture` when installed). Run this pass in its own
-    fresh-context worker alongside the correctness pass, keeping it separate
-    from the orchestrator so the author's framing does not anchor the boundary
-    review. Give this worker the problem statement, linked specs or subsystem
-    docs, recent `git log` on touched directories, and the reach
-    classification. Scope this pass strictly to approach, boundaries, and
-    design, leaving line-level runtime edge cases and test nits to the
+    (applying `review-architecture` when installed), plus diff proportionality
+    against the ticket or problem and readability and house conventions
+    grounded in the closest modern peer implementation. Run this pass in its
+    own fresh-context worker alongside the correctness pass, keeping it
+    separate from the orchestrator so the author's framing does not anchor the
+    boundary review. Give this worker the problem statement, linked specs or
+    subsystem docs, recent `git log` on touched directories, and the reach
+    classification. Leave line-level runtime edge cases and test nits to the
     correctness pass.
   - **Correctness, edge cases, and tests:** trace real callers, failure paths,
-    contracts, and test quality. Omit the PR author's prose summary from this
-    brief so the reviewer verifies behavior directly from code and linked
-    requirements, while passing the reach classification. On trusted PRs (or
-    inside an isolated sandbox), run targeted tests and typechecks for changed
-    packages; for bug fixes or behavior changes with added or modified tests,
-    run a revert check (temporarily revert production hunks while keeping test
-    hunks to confirm the tests fail, then restore the worktree clean).
+    contracts, and test quality, passing the reach classification. Verify that
+    comments, error messages, and PR claims match live code, and that every
+    writer of added or modified shared mutable state or markers has a
+    production reader (not only test assertions). On trusted PRs (or inside an
+    isolated sandbox), run targeted tests and typechecks for changed packages;
+    for bug fixes or behavior changes with added or modified tests, run a
+    revert check (temporarily revert production hunks while keeping test hunks
+    to confirm the tests fail, then restore the worktree clean). Flag boundary
+    mocks or fabricated fixtures that replace the layer under test and leave a
+    central invariant unproven (report that invariant as unverified coverage
+    rather than a minor note).
   - **Specialists (only when touched):** check migrations, security boundaries,
     UI motion, UI craft, or TUI behavior (applying `review-migrations`,
     `review-security`, `verifying-motion`, `eradicate-ui-slop`, or
@@ -134,18 +151,15 @@ review call:
   before keeping it, and separate `introduced` issues from `inherited`
   pre-existing code (keep `inherited` issues only when the PR breaks them or
   relies on a broken invariant).
-- Skip unrelated cleanup outside the PR's scope. Remember that the blind
-  correctness pass ran without the PR description: when it flags the removal of
-  a guard, permission check, or tests that the PR replaces to fix a wrong
-  product or policy boundary, verify against the PR's stated goal and the
-  codebase that the replacement preserves applicable security and correctness
-  invariants. When a deliberate policy or boundary change meets its stated goal
-  and introduces no `security_or_data` harm, `rule_violation`,
-  `broken_behavior` for callers, or `hard_to_undo` lock-in, do not classify the
-  replaced check's removal (or obsolete tests for that removed check) as a
-  defect, do not ask whether changes explicitly stated in the PR description
-  were intended, and tag an alternative design preference as `kind: question`
-  or `kind: design` with `fix_later: easy`.
+- Skip unrelated cleanup outside the PR's scope. Because blind passes omit the
+  PR description, reconcile any flagged removal of a guard, permission check,
+  or test against the PR's stated goal and the codebase. If a deliberate policy
+  or boundary change meets its goal without introducing `security_or_data`
+  harm, `rule_violation`, `broken_behavior` for callers, or `hard_to_undo`
+  lock-in, drop flags on the replaced check or its obsolete tests, skip asking
+  whether explicitly stated PR changes were intended, and tag an alternative
+  design preference as `kind: question` or `kind: design` with `fix_later:
+  easy`.
 - Filter individual candidates first, then collapse clusters, then assign
   buckets using first-match precedence (keeping bucket assignment separate from
   cross-family verification status):
@@ -153,24 +167,22 @@ review call:
      PRs (unless the user asked for an exhaustive pass) when `kind` is not
      `rule_violation` and the finding either has `harm: minor` (including
      hypothetical future-scale questions) or describes a zero-caller edge case
-     with no real callers in the repo. Omit dropped findings from the brief
-     completely; do not fold them into another finding's bullets or list them
-     in a separate dropped section.
+     with no real callers in the repo. Omit dropped findings completely; do not
+     fold them into another finding's bullets or list them in a separate
+     dropped section.
   2. **Collapse clusters** among the kept findings: when several kept findings
      stem from one design choice (such as unused indexes, fragile retries, lost
      history, and added deletion blast radius from a mismatched store, or
-     multiple bugs clustering in the same hand-rolled parser, heuristic, or
-     forked module amid iterative patch-churn where fixing one edge case breaks
-     another), collapse them into one top-level `review_body` `design` finding
-     and remove the redundant child items (including test-deletion notes tied
-     to the same behavior change), while preserving the strongest applicable
-     `fix_before_merge` condition (such as any child's `rule_violation` or
-     multiple-bug trigger) and keeping any `rule_violation` finding separate
-     unless the parent keeps `kind: rule_violation` so its Rule 1 exemption is
-     preserved downstream. Keep any other child finding separate only when it
-     is an independent defect that remains even if the parent design stands. Run the
-     same step-back check on re-review whenever fix commits introduce fresh
-     regressions of the same class.
+     multiple bugs clustering in one hand-rolled parser, heuristic, or forked
+     module amid iterative patch-churn), merge them into one top-level
+     `review_body` `design` finding and remove redundant child items (including
+     test-deletion notes tied to the same behavior change). Preserve the
+     strongest applicable `fix_before_merge` condition (such as a child's
+     `rule_violation` or multiple-bug trigger), and keep any `rule_violation`
+     finding separate unless the parent keeps `kind: rule_violation` so Rule 1
+     never drops it. Keep any other child separate only when it persists even
+     if the parent design stands. Run the same step-back check on re-review
+     whenever fix commits introduce fresh regressions of the same class.
   3. **`question`** if `kind: question` or `proof: needs_author`.
   4. **`fix_before_merge`** if `proof` is `ran_code` or `verified_in_code` and
      any of these hold:
@@ -197,10 +209,12 @@ review call:
     `confirmed` cross-family verification record for `headRefOid`.
   - Recommend **`Comment`** when any `fix_before_merge` finding is `unverified`
     (keeping its `fix_before_merge` bucket and disclosing the missing check),
-    or when there are `follow_up` or `question` findings and no
-    `fix_before_merge` finding.
+    when there are `follow_up` or `question` findings and no `fix_before_merge`
+    finding, or when a central invariant is unverified due to mocked-effect
+    tests or blocked checks.
   - Recommend **`Approve`** when there are no `fix_before_merge`, `follow_up`,
-    or `question` findings.
+    or `question` findings and no central invariant is unverified due to
+    mocked-effect tests or blocked checks.
   - Name which synthesis rules fired. As an explicit human reviewer override,
     note that **`Approve` with comments** or **`Comment`** can be chosen on a
     high-trust team when every `fix_before_merge` finding is verified and has

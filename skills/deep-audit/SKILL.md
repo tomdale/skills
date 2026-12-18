@@ -48,10 +48,14 @@ installed). If only one model family is available, run distinct role-focused
 finders and disclose the single-family fallback.
 
 Give every finder a blind brief: pinned SHAs, scope, failure stakes, and
-repository instructions, with no author narrative and no output from other
-finders. Require every candidate finding to name `path:line`, a provisional
-severity (`High`, `Medium`, `Low`) with rationale, the exact trigger sequence,
-and the invariant broken.
+repository instructions, with no author narrative, author test claims,
+conclusion-seeded questions, prior verdicts, `"no issues found"` triggers, or
+output from other finders. Instruct each finder to derive the invariant and
+failure paths from the base code and failure stakes before judging the diff,
+and to report the files opened outside the diff, invariants tested, and
+unverified limits even when clean. Require every candidate finding to name
+`path:line`, a provisional severity (`High`, `Medium`, `Low`) with rationale,
+the exact trigger sequence, and the invariant broken.
 
 ## Phase 2: Adversarial Falsification
 
