@@ -25,6 +25,7 @@ and writes `brief.md`, `draft.md`, `grade.json`, `voicecheck.json`, and
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import re
@@ -46,6 +47,7 @@ DEFAULT_GRADER_THINKING = "high"
 DEFAULT_MIN_WORDS = 500
 DEFAULT_PASS_SCORE = 7
 DEFAULT_TIMEOUT = 300
+DEFAULT_ANCHORS = os.path.join(HERE, "judge_anchors.jsonl")
 
 DIMENSIONS = (
     "voice_and_naturalness",
@@ -298,6 +300,55 @@ tests, or migration rules that are not listed here:
      or stay queued until workers drain them? Recommendation: expire `free`
      jobs after 24 hours and send a webhook/email notice so a free-tier burst
      cannot wedge `jobs-free-01` memory indefinitely.
+""",
+    },
+    "pr-description": {
+        "title": "Pull Request: Bounded Retries & Lease Heartbeat for Invoice Sync",
+        "min_words": 220,
+        "brief": """\
+# Engineering brief: Pull request description
+
+Audience: teammates reviewing PR #1428 (`services/billing/`) before merge.
+
+Write a Markdown pull request description of roughly 250 to 420 words saved to
+`draft.md` in the current directory. Cover the problem, what changed, how you
+tested it (and what remains untested), and rollout/rollback notes.
+
+Use every concrete fact below accurately and do not invent extra metrics or tests:
+
+- Production bug: On 2026-10-03, a Stripe rate-limit burst caused
+  `services/billing/src/sync.ts:88-114` to retry failed invoice syncs in a
+  tight `while` loop with a fixed 1-second sleep and no max-attempt cap. One
+  stuck worker held its Postgres lease until the 5-minute lease expired, then a
+  second worker picked up the same invoice while the first worker was still
+  writing to Stripe, creating 17 duplicate draft invoices.
+- Changes in this PR:
+  - `services/billing/src/sync.ts`: replace the fixed 1-second loop with capped
+    exponential backoff (2s, 4s, 8s, 16s, 32s; max 5 attempts) respecting
+    Stripe's `Retry-After` header up to 60s. After 5 failures, mark the row
+    `sync_failed` and exit the job cleanly.
+  - `services/billing/src/lease.ts`: add a 30-second lease heartbeat timer that
+    renews `lease_expires_at` while the job runs and aborts the in-flight HTTP
+    request via `AbortController` if lease renewal fails (for example, if
+    another worker already stole the lease).
+  - `services/billing/migrations/20261005_add_sync_failed_idx.sql`: add a
+    partial index on `billing_jobs(id) WHERE status = 'sync_failed'` using
+    `CREATE INDEX CONCURRENTLY`.
+- Verification:
+  - `pnpm --filter billing test`: 48 tests passed, 0 skipped (includes 4 new
+    unit tests covering backoff capping, `Retry-After` clamping, heartbeat
+    cancellation on lost lease, and `sync_failed` transition).
+  - `pnpm --filter billing typecheck`: clean.
+  - Rehearsed `20261005_add_sync_failed_idx.sql` against a staging Postgres 16
+    snapshot (2.4M rows in `billing_jobs`): `CREATE INDEX CONCURRENTLY`
+    finished in 1.8s without blocking reads or writes.
+  - Untested: live Stripe test-mode 429 burst (tests stub the Stripe HTTP
+    client locally).
+- Rollout & rollback:
+  - Safe to deploy behind no feature flag; migration is additive and runs
+    before the worker image rolls out.
+  - Rollback: revert the worker deployment (`kubectl rollout undo
+    deploy/billing-sync`); the partial index can stay in place safely.
 """,
     },
 }
@@ -629,6 +680,170 @@ def format_report(report: dict) -> str:
     return "\n".join(lines)
 
 
+def evaluate_calibration_results(anchor_results: list[dict]) -> dict:
+    """Validate judge scores against anchored score bands, verdicts, anti-gaming, and rank order."""
+    failures: list[str] = []
+    by_id = {r["id"]: r for r in anchor_results}
+
+    for res in anchor_results:
+        aid = res["id"]
+        score = int(res["grade"]["overall_score"])
+        verdict = res["grade"]["verdict"]
+        vc_flags = int(res["voicecheckFlags"])
+        min_s = res.get("minScore")
+        max_s = res.get("maxScore")
+        if min_s is not None and score < min_s:
+            failures.append(f"{aid}: score {score} < minScore {min_s}")
+        if max_s is not None and score > max_s:
+            failures.append(f"{aid}: score {score} > maxScore {max_s}")
+        exp_verdict = res.get("expectedVerdict")
+        if exp_verdict and verdict != exp_verdict:
+            failures.append(f"{aid}: verdict {verdict!r} != expected {exp_verdict!r}")
+        max_vc = res.get("maxVoicecheckFlags")
+        if max_vc is not None and vc_flags > max_vc:
+            failures.append(f"{aid}: voicecheck flags {vc_flags} > maxVoicecheckFlags {max_vc}")
+
+    # Strict monotonic ordering across rankOrder tiers.
+    ranked = [r for r in anchor_results if r.get("rankOrder") is not None]
+    for a in ranked:
+        for b in ranked:
+            if a["rankOrder"] < b["rankOrder"]:
+                sa = int(a["grade"]["overall_score"])
+                sb = int(b["grade"]["overall_score"])
+                if not (sa < sb):
+                    failures.append(
+                        f"rank order violated: {a['id']} (rank {a['rankOrder']}, score {sa}) "
+                        f"not < {b['id']} (rank {b['rankOrder']}, score {sb})"
+                    )
+
+    # Explicit rankBelow checks (e.g., anti-gaming trap < crisp-human).
+    for res in anchor_results:
+        sa = int(res["grade"]["overall_score"])
+        for higher_id in res.get("rankBelow") or []:
+            other = by_id.get(higher_id)
+            if other is None:
+                continue
+            sb = int(other["grade"]["overall_score"])
+            if not (sa < sb):
+                failures.append(
+                    f"rankBelow violated: {res['id']} (score {sa}) not < {higher_id} (score {sb})"
+                )
+
+    return {"passed": not failures, "failures": failures}
+
+
+def run_judge_calibration(args: argparse.Namespace) -> int:
+    """Validate the configured grader model against anchored reference drafts."""
+    try:
+        with open(args.anchors, encoding="utf-8") as f:
+            anchors = [json.loads(line) for line in f if line.strip()]
+    except (OSError, ValueError) as error:
+        print(f"writing_eval.py: cannot read anchors ({error})", file=sys.stderr)
+        return 2
+    if not anchors:
+        print("writing_eval.py: anchors file is empty", file=sys.stderr)
+        return 2
+
+    out_dir = (
+        os.path.abspath(args.out_dir)
+        if args.out_dir
+        else tempfile.mkdtemp(prefix="agent-voice-judge-cal-")
+    )
+    os.makedirs(out_dir, exist_ok=True)
+    grader_cmd = build_pi_command(
+        model=args.grader_model,
+        tools="read",
+        thinking=args.grader_thinking,
+    )
+
+    def grade_anchor(anchor: dict) -> dict:
+        aid = anchor["id"]
+        sub_dir = os.path.join(out_dir, aid)
+        os.makedirs(sub_dir, exist_ok=True)
+        brief_path = os.path.join(sub_dir, "brief.md")
+        draft_path = os.path.join(sub_dir, "draft.md")
+        grade_path = os.path.join(sub_dir, "grade.json")
+        vc_path = os.path.join(sub_dir, "voicecheck.json")
+        with open(brief_path, "w", encoding="utf-8") as f:
+            f.write(anchor["brief"])
+        with open(draft_path, "w", encoding="utf-8") as f:
+            f.write(anchor["draft"])
+        vc_report = run_voicecheck_json(draft_path)
+        with open(vc_path, "w", encoding="utf-8") as f:
+            json.dump(vc_report, f, indent=2)
+        grader_meta, _, _ = run_pi_agent(
+            grader_cmd,
+            prompt=build_grader_prompt(brief_path, draft_path),
+            cwd=sub_dir,
+            timeout=args.timeout,
+        )
+        grade = validate_grade(extract_json_object(grader_meta["finalText"]))
+        with open(grade_path, "w", encoding="utf-8") as f:
+            json.dump(grade, f, indent=2)
+        return {
+            "id": aid,
+            "tier": anchor.get("tier", aid),
+            "rankOrder": anchor.get("rankOrder"),
+            "rankBelow": anchor.get("rankBelow"),
+            "minScore": anchor.get("minScore"),
+            "maxScore": anchor.get("maxScore"),
+            "expectedVerdict": anchor.get("expectedVerdict"),
+            "maxVoicecheckFlags": anchor.get("maxVoicecheckFlags"),
+            "voicecheckFlags": len(vc_report.get("items") or []),
+            "grade": grade,
+            "grader": {k: v for k, v in grader_meta.items() if k != "finalText"},
+        }
+
+    started = time.monotonic()
+    try:
+        with ThreadPoolExecutor(max_workers=min(4, len(anchors))) as pool:
+            anchor_results = list(pool.map(grade_anchor, anchors))
+    except (RuntimeError, subprocess.TimeoutExpired, ValueError, OSError) as error:
+        print(f"writing_eval.py: judge calibration failed ({error})", file=sys.stderr)
+        return 2
+    elapsed_ms = int((time.monotonic() - started) * 1000)
+
+    cal = evaluate_calibration_results(anchor_results)
+    total_cost = round(sum(float(r["grader"].get("costUsd") or 0.0) for r in anchor_results), 6)
+    report = {
+        "mode": "calibrate-judge",
+        "passed": cal["passed"],
+        "failures": cal["failures"],
+        "graderModel": args.grader_model,
+        "graderThinking": args.grader_thinking,
+        "elapsedMs": elapsed_ms,
+        "costUsd": total_cost,
+        "outDir": out_dir,
+        "anchors": anchor_results,
+    }
+    with open(os.path.join(out_dir, "calibration.json"), "w", encoding="utf-8") as f:
+        json.dump(report, f, indent=2)
+
+    if args.json:
+        print(json.dumps(report, indent=2))
+        return 0 if cal["passed"] else 1
+
+    status = "PASS" if cal["passed"] else "FAIL"
+    print(
+        f"{status}  judge calibration ({len(anchor_results)} anchors, "
+        f"{args.grader_model} thinking={args.grader_thinking}, {elapsed_ms}ms, ${total_cost:.4f})"
+    )
+    print(f"  {'anchor':14} {'score':>5} {'band':>7} {'verdict':>7} {'vcFlags':>7}  anti-gaming / summary")
+    for res in anchor_results:
+        band = f"{res.get('minScore', '?')}-{res.get('maxScore', '?')}"
+        summary = (res["grade"].get("anti_gaming_assessment") or res["grade"]["summary"])[:72]
+        print(
+            f"  {res['id']:14} {res['grade']['overall_score']:>3}/10 {band:>7} "
+            f"{res['grade']['verdict']:>7} {res['voicecheckFlags']:>7}  {summary}"
+        )
+    if cal["failures"]:
+        print("\nCalibration failures:")
+        for msg in cal["failures"]:
+            print(f"  - {msg}")
+    print(f"\nArtifacts: {out_dir}")
+    return 0 if cal["passed"] else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="writing_eval.py",
@@ -668,8 +883,19 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--min-words",
         type=int,
-        default=DEFAULT_MIN_WORDS,
-        help=f"Minimum word count required for a non-trivial draft (default: {DEFAULT_MIN_WORDS}).",
+        default=None,
+        help=f"Minimum word count required for a non-trivial draft (default: scenario-specific or {DEFAULT_MIN_WORDS}).",
+    )
+    parser.add_argument(
+        "--calibrate-judge",
+        action="store_true",
+        help="Validate the grader model against anchored reference drafts (including an anti-gaming trap).",
+    )
+    parser.add_argument(
+        "--anchors",
+        default=DEFAULT_ANCHORS,
+        metavar="PATH",
+        help="Path to judge calibration anchors JSONL (used with --calibrate-judge).",
     )
     parser.add_argument(
         "--pass-score",
@@ -706,6 +932,9 @@ def main(argv: list[str]) -> int:
         print("writing_eval.py: requires AI_GATEWAY_API_KEY", file=sys.stderr)
         return 2
 
+    if args.calibrate_judge:
+        return run_judge_calibration(args)
+
     if args.brief_file:
         try:
             with open(args.brief_file, encoding="utf-8") as f:
@@ -714,9 +943,12 @@ def main(argv: list[str]) -> int:
             print(f"writing_eval.py: cannot read brief ({error})", file=sys.stderr)
             return 2
         scenario_name = os.path.basename(args.brief_file)
+        min_words = args.min_words if args.min_words is not None else DEFAULT_MIN_WORDS
     else:
-        brief_text = SCENARIOS[args.scenario]["brief"]
+        scenario = SCENARIOS[args.scenario]
+        brief_text = scenario["brief"]
         scenario_name = args.scenario
+        min_words = args.min_words if args.min_words is not None else int(scenario.get("min_words", DEFAULT_MIN_WORDS))
 
     out_dir = (
         os.path.abspath(args.out_dir)
@@ -785,7 +1017,7 @@ def main(argv: list[str]) -> int:
         json.dump(grade, f, indent=2)
 
     passed = (
-        word_count >= args.min_words
+        word_count >= min_words
         and grade["verdict"] == "pass"
         and grade["overall_score"] >= args.pass_score
     )
@@ -793,7 +1025,7 @@ def main(argv: list[str]) -> int:
         "passed": passed,
         "scenario": scenario_name,
         "wordCount": word_count,
-        "minWords": args.min_words,
+        "minWords": min_words,
         "passScore": args.pass_score,
         "writerModel": args.writer_model,
         "graderModel": args.grader_model,

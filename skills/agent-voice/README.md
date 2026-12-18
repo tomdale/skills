@@ -170,20 +170,21 @@ On full-document runs of 12 or more sentences (without `--lines` or `--no-editor
 
 ## Evals
 
-The public JSONL datasets under [`scripts/evals/`](scripts/evals/README.md) test `voicecheck` without reusing examples from its prompt:
+The public JSONL datasets and tiered harness under [`scripts/evals/`](scripts/evals/README.md) test `voicecheck` across unit, sentence, whole-document, judge-calibration, and end-to-end writing layers without reusing examples from its prompts:
 
-| Suite | Size | Scope | Score at `0.60` |
+| Suite | Size | Scope | Baseline at `0.60` |
 | --- | ---: | --- | --- |
-| `fixtures.jsonl` (`voicecheck --selftest`) | 122 | All 9 categories, hard negatives, headings, table cells | `59/59` recall, `0/63` clean false positives |
-| `corpus.jsonl` (`scripts/evals/run.py`) | 745 | 12 personal, 7 major OSS, and 8 community BB/Pi repos (READMEs, PRs, issues), max 8 rows/file | `0.77` F1 (`0.74` prec, `0.81` rec, `0.92` acc) |
-| `heldout.jsonl` (`scripts/evals/run.py --heldout`) | 126 | Frozen, repo/file-disjoint split (8 major OSS + 8 community BB/Pi repos: READMEs, PRs, issues) | `0.87` F1 (`0.88` prec, `0.86` rec, `0.93` acc) |
-| `writing_eval.py` (3 built-in scenarios) | 3 | `Sonnet 5.5` writes three briefs; `Gemini 4 Neon` (`high`) grades each draft | `8/10` (`21–23/25` dims) regression floor |
+| `fixtures.jsonl` (`voicecheck --selftest`) | 132 | All 9 categories (exact-category gate), bold lead-ins, code-span em dashes, hard negatives | `66/66` exact-category recall, `0/66` clean false positives |
+| `corpus.jsonl` (`scripts/evals/run.py`) | 745 | 12 personal, 7 major OSS, and 8 community BB/Pi repos (READMEs, PRs, issues), max 8 rows/file | `0.76` F1 (`95% CI [0.70, 0.81]`, `PR-AUC 0.801`, `ECE 0.048`) |
+| `heldout.jsonl` (`scripts/evals/run.py --heldout`) | 167 | Balanced, repo/file-disjoint split (`>= 5` positives for every automated category across OSS + community repos) | `0.88` F1 (`95% CI [0.81, 0.93]`, `PR-AUC 0.933`, `ECE 0.055`) |
+| `editorial_fixtures.jsonl` (`scripts/evals/editorial_eval.py`) | 18 docs | All 7 whole-document `editorial:*` categories plus 4 clean hard-negative controls | `0.90–0.97` F1 (`1.00` prec, `0/4` clean-doc FPs) |
+| `judge_anchors.jsonl` (`writing_eval.py --calibrate-judge`) | 4 drafts | Monotonic rubric validation (`slop`, `mediocre`, 0-flag `anti-gaming` trap, `crisp-human`) | `slop=1`, `anti-gaming=4`, `mediocre=5`, `crisp-human=9` |
+| `writing_eval.py` (4 built-in scenarios) | 4 | `Sonnet 5.5` writes long-form docs and a PR description; `Gemini 4 Neon` (`high`) grades each draft | `8/10` (`21–23/25` dims) regression floor |
 
 ```sh
-scripts/voicecheck --selftest
-scripts/evals/run.py
-scripts/evals/run.py --heldout --threshold 0.60
-scripts/evals/writing_eval.py
-scripts/evals/writing_eval.py --scenario cache-postmortem
-scripts/evals/writing_eval.py --scenario queue-sharding-rfc
+scripts/evals/suite.py --tier fast       # deterministic unit + provenance/leakage checks
+scripts/evals/suite.py --tier smoke      # fast + exact-category --selftest
+scripts/evals/suite.py --tier dev        # smoke + corpus.jsonl + editorial_eval.py
+scripts/evals/suite.py --tier heldout    # frozen balanced heldout.jsonl at 0.60
+scripts/evals/suite.py --tier all        # full pyramid including judge calibration
 ```

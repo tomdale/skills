@@ -52,7 +52,8 @@
 {"sentence": "The team deliberately leaves branch cleanup to the user after merge.", "flag": 0, "category": "none", "why": "engineering decision with named owner"}
 {"sentence": "Observed: Node 22.4, macOS 15.1.", "flag": 1, "category": "writer", "why": "Observed framing"}
 {"sentence": "Finding: the poller skips every second page (inferred from logs).", "flag": 1, "category": "writer", "why": "finding and inferred taxonomy"}
-{"sentence": "Local smoke evidence is stored in runtime/evidence.json.", "flag": 1, "category": "writer", "why": "evidence noun in prose"}
+{"sentence": "Local smoke evidence is stored in runtime/evidence.json.", "flag": 1, "category": "writer", "acceptCategories": ["writer", "missing-actor"], "why": "evidence noun in prose and actorless passive"}
+{"sentence": "The trace logs provide clear evidence of a race condition.", "flag": 1, "category": "writer", "why": "evidence noun in prose"}
 {"sentence": "Two traces corroborate the timing hypothesis with high certainty.", "flag": 1, "category": "writer", "why": "corroborate and certainty framing"}
 {"sentence": "Three candid caveats before you adopt this tool.", "flag": 1, "category": "writer", "why": "candor grading"}
 {"sentence": "The postmortem gave an honest account of the outage.", "flag": 0, "category": "none", "why": "honest for someone else's account"}
@@ -120,3 +121,12 @@
 {"sentence": "Raw throughput is not the point; predictable tail latency matters more.", "flag": 1, "category": "ai-tic", "why": "X is not the point tic"}
 {"sentence": "Line 88 is not the point where the parser rejects invalid headers.", "flag": 0, "category": "none", "why": "literal point in code"}
 {"sentence": "The queue abstraction decouples webhook retries from request timeouts.", "flag": 0, "category": "none", "why": "direct statement replacing isn't the point"}
+{"sentence": "The scheduler owns queue compaction across worker pools.", "flag": 1, "category": "ownership", "why": "software component owning a task"}
+{"sentence": "Each shard owns its local write-ahead log and checkpoint file.", "flag": 1, "category": "ownership", "why": "software component owning state"}
+{"sentence": "The router owns rate-limit accounting for incoming webhooks.", "flag": 1, "category": "ownership", "why": "software component owning a subsystem"}
+{"sentence": "The release captain owns the production cutover checklist.", "flag": 0, "category": "none", "why": "person owning a task"}
+{"sentence": "Lease expiration.", "flag": 1, "category": "furniture", "why": "bold fragment lead-in before sentence", "context": "Heading: Leases\nLead-in: bold\nParagraph: Lease expiration. Workers renew each lease every twenty seconds."}
+{"sentence": "Failover steps.", "flag": 1, "category": "furniture", "why": "bold topic label lead-in", "context": "Heading: Recovery\nLead-in: bold\nParagraph: Failover steps. Promote the standby replica after draining active writes."}
+{"sentence": "Queue overflow.", "flag": 1, "category": "furniture", "why": "bold fragment lead-in in list", "context": "Heading: Limits\nLead-in: bold\nParagraph: Queue overflow. The broker rejects writes with HTTP 429 once depth exceeds 10,000."}
+{"sentence": "Workers renew each lease every twenty seconds.", "flag": 0, "category": "none", "why": "complete declarative bold sentence", "context": "Heading: Leases\nLead-in: bold\nParagraph: Workers renew each lease every twenty seconds. Expired leases return to the pending queue."}
+{"sentence": "Run git log --format=%h — %s to inspect short subjects.", "block": "Run `git log --format=%h — %s` to inspect short subjects.", "flag": 0, "category": "none", "why": "em dash inside backtick code span"}

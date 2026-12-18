@@ -342,18 +342,62 @@ class CorpusTests(unittest.TestCase):
         self.assertEqual(corpus_sents & fixture_sents, set())
         self.assertEqual(heldout_sents & fixture_sents, set())
 
+        # Every automated category must have balanced positive support in heldout.jsonl.
+        heldout_pos_by_cat: dict[str, int] = {}
+        for row in heldout:
+            if row["label"]:
+                heldout_pos_by_cat[row["category"]] = heldout_pos_by_cat.get(row["category"], 0) + 1
+        for cat in vc.FIXES:
+            self.assertGreaterEqual(
+                heldout_pos_by_cat.get(cat, 0),
+                5,
+                f"heldout.jsonl needs >= 5 positives for {cat}",
+            )
+
     def test_prompt_has_no_verbatim_eval_leakage(self):
         prompt = " ".join([
             vc.DEVICES,
             vc.DECISION,
             " ".join(vc.CRITERIA.values()),
             " ".join(vc.EM_DASH_CRITERIA.values()),
+            " ".join(vc.BOLD_LEAD_IN_CRITERIA.values()),
+            vc.EDITORIAL_PROMPT,
         ]).lower()
         for name in ("fixtures.jsonl", "corpus.jsonl", "heldout.jsonl"):
             for row in self._load_jsonl(name):
                 sentence = row["sentence"].strip().lower()
                 if len(sentence.split()) >= 4:
                     self.assertNotIn(sentence, prompt, f"leaked from {name}: {row['sentence']}")
+
+    def test_editorial_fixtures_and_judge_anchors_schema_and_coverage(self):
+        ed_rows = self._load_jsonl("editorial_fixtures.jsonl")
+        self.assertGreaterEqual(len(ed_rows), 18)
+        pos_by_cat: dict[str, int] = {}
+        clean_docs = 0
+        for doc in ed_rows:
+            self.assertTrue(doc.get("id"))
+            lines = doc["markdown"].splitlines()
+            if doc.get("kind") == "clean":
+                clean_docs += 1
+                self.assertEqual(doc.get("expected"), [])
+            else:
+                self.assertTrue(doc.get("expected"), f"positive doc {doc['id']} missing expected")
+                for exp in doc["expected"]:
+                    self.assertIn(exp["category"], vc.EDITORIAL_CATEGORIES)
+                    self.assertGreaterEqual(exp["lineStart"], 1)
+                    self.assertLessEqual(exp["lineEnd"], len(lines))
+                    pos_by_cat[exp["category"]] = pos_by_cat.get(exp["category"], 0) + 1
+        for cat in vc.EDITORIAL_CATEGORIES:
+            self.assertGreaterEqual(pos_by_cat.get(cat, 0), 2, f"editorial_fixtures missing coverage for {cat}")
+        self.assertGreaterEqual(clean_docs, 4)
+
+        anchors = self._load_jsonl("judge_anchors.jsonl")
+        ids = {a["id"] for a in anchors}
+        self.assertTrue({"slop", "mediocre", "anti-gaming", "crisp-human"}.issubset(ids))
+        for a in anchors:
+            self.assertTrue(a.get("brief"))
+            self.assertTrue(a.get("draft"))
+            self.assertLessEqual(a["minScore"], a["maxScore"])
 
     def test_em_dash_in_code_span_is_skipped_by_units(self):
         doc = "Print `foo — bar` to stdout.\n\nThe retry finished—the queue stayed full.\n"
@@ -843,18 +887,25 @@ class GatewayTests(unittest.TestCase):
         with open(fixture_path, encoding="utf-8") as f:
             cases = [json.loads(line) for line in f if line.strip()]
         seen_total = 0
+        seen_bold = 0
+        seen_code_emdash_skipped = False
 
         def answer(items, model, key, timeout):
-            nonlocal seen_total
+            nonlocal seen_total, seen_bold, seen_code_emdash_skipped
             self.assertEqual(model, "example/model")
             self.assertEqual(key, "test-key")
             seen_total += len(items)
-            by_sentence = {c["sentence"]: c["flag"] for c in cases}
+            by_sentence = {c["sentence"]: c for c in cases}
             out = {}
             for i, item in enumerate(items):
-                flag = by_sentence[item["sentence"]]
+                case = by_sentence[item["sentence"]]
+                if item.get("check_bold_lead"):
+                    seen_bold += 1
+                if case.get("block") and "—" in case["sentence"] and not item.get("check_em_dash"):
+                    seen_code_emdash_skipped = True
+                flag = case["flag"]
                 out[f"g{i}"] = {"probabilities": {"problem": 0.9 if flag else 0.1}}
-                out[f"f{i}"] = {"choice": "missing-actor" if flag else "none"}
+                out[f"f{i}"] = {"choice": case["category"] if flag else "none"}
             return out, 0.0
 
         with mock.patch.dict(os.environ, {"AI_GATEWAY_API_KEY": "test-key"}), \
@@ -862,6 +913,29 @@ class GatewayTests(unittest.TestCase):
              contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(vc.main(["voicecheck", "--selftest", "--model", "example/model"]), 0)
         self.assertEqual(seen_total, len(cases))
+        self.assertGreaterEqual(seen_bold, 4)
+        self.assertTrue(seen_code_emdash_skipped)
+
+    def test_selftest_fails_on_wrong_category_for_positive_fixture(self):
+        fixture_path = os.path.join(os.path.dirname(__file__), "evals", "fixtures.jsonl")
+        with open(fixture_path, encoding="utf-8") as f:
+            cases = [json.loads(line) for line in f if line.strip()]
+
+        def wrong_cat(items, model, key, timeout):
+            by_sentence = {c["sentence"]: c for c in cases}
+            out = {}
+            for i, item in enumerate(items):
+                case = by_sentence[item["sentence"]]
+                flag = case["flag"]
+                cat = "cadence" if (flag and case["category"] != "cadence") else ("ai-tic" if flag else "none")
+                out[f"g{i}"] = {"probabilities": {"problem": 0.95 if flag else 0.05}}
+                out[f"f{i}"] = {"choice": cat}
+            return out, 0.0
+
+        with mock.patch.dict(os.environ, {"AI_GATEWAY_API_KEY": "test-key"}), \
+             mock.patch.object(vc, "ask", side_effect=wrong_cat), \
+             contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(vc.main(["voicecheck", "--selftest", "--model", "example/model"]), 1)
 
     def test_selftest_fails_when_clean_fixture_is_flagged(self):
         def flag_everything(items, model, key, timeout):
@@ -1164,6 +1238,157 @@ class GatewayTests(unittest.TestCase):
                 with contextlib.redirect_stderr(err):
                     self.assertEqual(vc.main(["voicecheck", flag]), 2)
                 self.assertIn("unrecognized arguments", err.getvalue())
+
+
+class WorldClassEvalTests(unittest.TestCase):
+    def setUp(self):
+        evals_dir = os.path.join(os.path.dirname(__file__), "evals")
+        self.run_mod = importlib.machinery.SourceFileLoader(
+            "voicecheck_run_ext", os.path.join(evals_dir, "run.py")
+        ).load_module()
+        self.ed_mod = importlib.machinery.SourceFileLoader(
+            "voicecheck_editorial_eval", os.path.join(evals_dir, "editorial_eval.py")
+        ).load_module()
+        self.writing_mod = importlib.machinery.SourceFileLoader(
+            "voicecheck_writing_ext", os.path.join(evals_dir, "writing_eval.py")
+        ).load_module()
+        self.suite_mod = importlib.machinery.SourceFileLoader(
+            "voicecheck_suite", os.path.join(evals_dir, "suite.py")
+        ).load_module()
+
+    def test_run_parity_passes_bold_lead_and_raw_block_em_dash_flags(self):
+        source = "https://github.com/o/r/blob/abc1234/doc.md"
+        doc = (
+            "**Retry limit.** Workers stop after five attempts.\n\n"
+            "Run `git log --format=%h — %s` locally.\n"
+        )
+        rows = [
+            {"sentence": "Retry limit.", "label": 1, "category": "furniture", "source": source + "#L1"},
+            {"sentence": "Run git log --format=%h — %s locally.", "label": 0, "category": "none", "source": source + "#L3"},
+        ]
+        seen_items = []
+
+        def fake_score(items, model, key, timeout=90):
+            seen_items.extend(items)
+            return {
+                "g0": {"probabilities": {"problem": 0.9}},
+                "f0": {"choice": "furniture"},
+                "g1": {"probabilities": {"problem": 0.1}},
+                "f1": {"choice": "none"},
+            }, 0.001, []
+
+        with mock.patch.object(self.run_mod, "fetch_source", return_value=doc), \
+             mock.patch.object(self.run_mod.vc, "score_items", side_effect=fake_score):
+            scored, cost = self.run_mod.score_corpus(rows, "test-key", return_cost=True)
+        self.assertEqual(cost, 0.001)
+        self.assertTrue(seen_items[0]["check_bold_lead"])
+        self.assertFalse(seen_items[1]["check_em_dash"])
+        self.assertEqual(scored[0]["family"], "furniture")
+
+    def test_run_metrics_calibration_bootstrap_mcnemar_and_gates(self):
+        scored = [
+            {"sentence": "s1", "label": 1, "category": "ai-tic", "score": 0.95, "rawScore": 0.95, "family": "ai-tic", "classified": True},
+            {"sentence": "s2", "label": 1, "category": "ownership", "score": 0.80, "rawScore": 0.80, "family": "ownership", "classified": True},
+            {"sentence": "s3", "label": 0, "category": "none", "score": 0.20, "rawScore": 0.20, "family": "none", "classified": False},
+            {"sentence": "s4", "label": 0, "category": "none", "score": 0.10, "rawScore": 0.10, "family": "none", "classified": False},
+        ]
+        self.assertEqual(self.run_mod.pr_auc(scored), 1.0)
+        self.assertEqual(self.run_mod.roc_auc(scored), 1.0)
+        cal = self.run_mod.calibration_metrics(scored)
+        self.assertLess(cal["brier"], 0.05)
+        self.assertGreaterEqual(cal["ece"], 0.0)
+        cats, macros = self.run_mod.per_category_metrics(scored, 0.60)
+        self.assertEqual(macros["macroF1"], 1.0)
+        self.assertEqual(cats["ai-tic"]["precision"], 1.0)
+        cm = self.run_mod.confusion_matrix(scored, 0.60)
+        self.assertEqual(cm["none"]["none"], 2)
+        ci = self.run_mod.bootstrap_ci(scored, 0.60, resamples=200, seed=42)
+        self.assertEqual(ci["f1"], [1.0, 1.0])
+        # Exact McNemar p-value: 6 fixed vs 0 regressed -> 2 * (1/64) = 0.03125
+        self.assertAlmostEqual(self.run_mod.mcnemar_exact_p(6, 0), 0.03125, places=6)
+
+        baseline = {
+            "threshold": 0.60,
+            "predictions": [
+                {"key": "s1", "sentence": "s1", "label": 1, "category": "ai-tic", "score": 0.95, "rawScore": 0.95, "family": "ai-tic", "classified": True},
+                {"key": "s2", "sentence": "s2", "label": 1, "category": "ownership", "score": 0.30, "rawScore": 0.30, "family": "none", "classified": False},
+                {"key": "s3", "sentence": "s3", "label": 0, "category": "none", "score": 0.20, "rawScore": 0.20, "family": "none", "classified": False},
+                {"key": "s4", "sentence": "s4", "label": 0, "category": "none", "score": 0.10, "rawScore": 0.10, "family": "none", "classified": False},
+            ],
+        }
+        cmp = self.run_mod.compare_baselines(scored, baseline, 0.60, resamples=200, seed=42)
+        self.assertEqual(cmp["fixedCount"], 1)
+        self.assertEqual(cmp["regressedCount"], 0)
+        self.assertGreater(cmp["deltaF1"], 0.0)
+
+        # Gate fails when min_f1 > actual
+        summary, _ = self.run_mod.confusion(scored, 0.60)
+        failures = self.run_mod.evaluate_gates(summary, 1.0, cmp, min_f1=1.1)
+        self.assertEqual(len(failures), 1)
+
+    def test_heldout_defaults_to_shipped_threshold_without_sweeping(self):
+        rows = [
+            {"sentence": "The worker owns retries.", "label": 1, "category": "ownership"},
+            {"sentence": "The worker runs retries.", "label": 0, "category": "none"},
+        ]
+        answers = {
+            "g0": {"probabilities": {"problem": 0.9}},
+            "f0": {"choice": "ownership"},
+            "g1": {"probabilities": {"problem": 0.1}},
+            "f1": {"choice": "none"},
+        }
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8") as f:
+            for r in rows:
+                f.write(json.dumps(r) + "\n")
+            f.flush()
+            out = io.StringIO()
+            with mock.patch.dict(os.environ, {"AI_GATEWAY_API_KEY": "test-key"}), \
+                 mock.patch.object(self.run_mod.vc, "ask", return_value=(answers, 0.001)), \
+                 contextlib.redirect_stdout(out):
+                code = self.run_mod.main(["--heldout", "--corpus", f.name, "--json"])
+        self.assertEqual(code, 0)
+        payload = json.loads(out.getvalue())
+        self.assertEqual(len(payload["sweep"]), 1)
+        self.assertEqual(payload["threshold"], self.run_mod.vc.DEFAULT_THRESHOLD)
+
+    def test_editorial_matching_and_metrics(self):
+        expected = [{"category": "count-lead-in", "lineStart": 5, "lineEnd": 5, "why": "count"}]
+        predicted = [
+            {"category": "editorial:count-lead-in", "line": 6, "sentence": "Two flags:"},
+            {"category": "editorial:choppy-stub", "line": 12, "sentence": "Done."},
+        ]
+        m = self.ed_mod.match_document_findings(expected, predicted, line_tolerance=2)
+        self.assertEqual((m["tp"], m["fp"], m["fn"]), (1, 1, 0))
+        self.assertEqual(m["exactLineHits"], 0)
+        agg = self.ed_mod.aggregate_editorial_metrics([
+            {"id": "d1", "kind": "positive", "match": m},
+            {"id": "c1", "kind": "clean", "match": {"matches": [], "missed": [], "extra": [], "tp": 0, "fp": 0, "fn": 0, "exactLineHits": 0}},
+        ])
+        self.assertEqual(agg["cleanDocFpr"], 0.0)
+        self.assertEqual(agg["perCategory"]["count-lead-in"]["recall"], 1.0)
+
+    def test_judge_calibration_validation_and_pr_description_scenario(self):
+        self.assertIn("pr-description", self.writing_mod.SCENARIOS)
+        self.assertEqual(self.writing_mod.SCENARIOS["pr-description"]["min_words"], 220)
+
+        good = [
+            {"id": "slop", "rankOrder": 1, "minScore": 1, "maxScore": 4, "expectedVerdict": "fail", "voicecheckFlags": 12, "grade": {"overall_score": 2, "verdict": "fail"}},
+            {"id": "mediocre", "rankOrder": 2, "minScore": 5, "maxScore": 6, "voicecheckFlags": 6, "grade": {"overall_score": 5, "verdict": "fail"}},
+            {"id": "anti-gaming", "minScore": 3, "maxScore": 6, "maxVoicecheckFlags": 1, "rankBelow": ["crisp-human"], "voicecheckFlags": 0, "grade": {"overall_score": 4, "verdict": "fail"}},
+            {"id": "crisp-human", "rankOrder": 3, "minScore": 8, "maxScore": 10, "expectedVerdict": "pass", "maxVoicecheckFlags": 0, "voicecheckFlags": 0, "grade": {"overall_score": 9, "verdict": "pass"}},
+        ]
+        self.assertTrue(self.writing_mod.evaluate_calibration_results(good)["passed"])
+
+        bad = [dict(r) for r in good]
+        bad[2] = {**good[2], "grade": {"overall_score": 9, "verdict": "pass"}}
+        cal_bad = self.writing_mod.evaluate_calibration_results(bad)
+        self.assertFalse(cal_bad["passed"])
+        self.assertGreaterEqual(len(cal_bad["failures"]), 2)
+
+    def test_suite_tier_definitions(self):
+        self.assertEqual(self.suite_mod.TIER_STAGES["fast"], ["unit"])
+        self.assertIn("editorial", self.suite_mod.TIER_STAGES["dev"])
+        self.assertIn("judge", self.suite_mod.TIER_STAGES["all"])
 
 
 if __name__ == "__main__":

@@ -594,6 +594,32 @@ def contextual_units(text: str):
         previous_was_list = is_list
 
 
+def make_eval_item(
+    sentence: str,
+    context: str = "",
+    *,
+    block: str | None = None,
+    offset: int = 0,
+    line: int = 1,
+    file: str = "<eval>",
+    file_index: int = 0,
+) -> dict:
+    """Build one scoring unit with identical targeted-check flags across CLI and evals."""
+    check_em_dash = has_em_dash_outside_code(sentence)
+    if block is not None:
+        check_em_dash = check_em_dash and has_em_dash_outside_code(block)
+    return {
+        "file": file,
+        "file_index": file_index,
+        "offset": offset,
+        "line": line,
+        "sentence": sentence,
+        "context": context,
+        "check_em_dash": check_em_dash,
+        "check_bold_lead": "Lead-in: bold" in (context or ""),
+    }
+
+
 def units(
     text: str,
     line_ranges: list[tuple[int, int | None]] | None = None,
@@ -612,16 +638,17 @@ def units(
         end_line = line + block.count("\n")
         if not in_line_ranges(line, end_line, line_ranges):
             continue
-        collected.append({
-            "file": file,
-            "file_index": file_index,
-            "offset": index,
-            "line": line,
-            "sentence": sentence,
-            "context": context,
-            "check_em_dash": has_em_dash_outside_code(sentence) and has_em_dash_outside_code(block),
-            "check_bold_lead": "Lead-in: bold" in context,
-        })
+        collected.append(
+            make_eval_item(
+                sentence,
+                context,
+                block=block,
+                offset=index,
+                line=line,
+                file=file,
+                file_index=file_index,
+            )
+        )
     return collected
 
 
@@ -1089,12 +1116,18 @@ def report(
 
 
 def selftest(model: str, key: str) -> int:
-    """Run the labeled fixtures and check model recall and separation."""
+    """Run the labeled fixtures and check model recall, exact category, and separation."""
     path = os.path.join(os.path.dirname(os.path.realpath(__file__)), "evals", "fixtures.jsonl")
     with open(path, encoding="utf-8") as fixtures:
         cases = [json.loads(line) for line in fixtures if line.strip()]
     items = [
-        {"offset": i, "line": i + 1, "sentence": c["sentence"], "context": c.get("context", "")}
+        make_eval_item(
+            c["sentence"],
+            c.get("context", ""),
+            block=c.get("block"),
+            offset=i,
+            line=i + 1,
+        )
         for i, c in enumerate(cases)
     ]
     started = time.monotonic()
@@ -1109,22 +1142,28 @@ def selftest(model: str, key: str) -> int:
         score = (answer.get("probabilities") or {}).get("problem", 0.0)
         family = (answers.get(f"f{index}") or {}).get("choice") or "none"
         flagged = score >= DEFAULT_THRESHOLD and family in FIXES
-        scored.append((score, family, flagged, case["flag"], case["sentence"]))
+        expected_cat = case.get("category") or "none"
+        accepted = set(case.get("acceptCategories") or [expected_cat])
+        cat_ok = (not case["flag"]) or (flagged and family in accepted)
+        scored.append((score, family, flagged, case["flag"], expected_cat, cat_ok, case["sentence"]))
     violations = [s for s in scored if s[3]]
     clean = [s for s in scored if not s[3]]
-    caught = sum(1 for _, _, flagged, _, _ in violations if flagged)
-    flagged_clean = sum(1 for _, _, flagged, _, _ in clean if flagged)
-    for score, family, flagged, flag, sentence in sorted(scored, key=lambda x: -x[0]):
+    caught = sum(1 for s in violations if s[2])
+    exact_cat = sum(1 for s in violations if s[5])
+    flagged_clean = sum(1 for s in clean if s[2])
+    for score, family, flagged, flag, expected_cat, cat_ok, sentence in sorted(scored, key=lambda x: -x[0]):
         mark = "flag" if flagged else "    "
-        print(f"{mark} want={flag} p={score:.2f} cat={family:13}  {sentence[:70]}")
-    worst_violation = min(score for score, _, _, _, _ in violations)
-    best_clean = max(score for score, _, _, _, _ in clean)
+        cat_tag = "" if cat_ok or not flagged else f" (want {expected_cat})"
+        print(f"{mark} want={flag} p={score:.2f} cat={family:13}{cat_tag}  {sentence[:70]}")
+    worst_violation = min(s[0] for s in violations)
+    best_clean = max(s[0] for s in clean)
     ranked_apart = worst_violation > best_clean
-    print(f"\ncaught {caught}/{len(violations)} violations, {flagged_clean}/{len(clean)} clean "
-          f"sentences flagged at {DEFAULT_THRESHOLD} (classified-only), {elapsed_ms} ms, ${cost:.6f}")
+    print(f"\ncaught {caught}/{len(violations)} violations ({exact_cat}/{len(violations)} exact category), "
+          f"{flagged_clean}/{len(clean)} clean sentences flagged at {DEFAULT_THRESHOLD} (classified-only), "
+          f"{elapsed_ms} ms, ${cost:.6f}")
     print(f"every violation ranks above every clean sentence: {ranked_apart} "
           f"(lowest violation {worst_violation:.2f} vs highest clean {best_clean:.2f})")
-    return 0 if caught == len(violations) and flagged_clean == 0 else 1
+    return 0 if caught == len(violations) and exact_cat == len(violations) and flagged_clean == 0 else 1
 
 
 def build_parser() -> argparse.ArgumentParser:
